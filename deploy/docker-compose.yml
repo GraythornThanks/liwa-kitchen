@@ -1,0 +1,9 @@
+services:
+  liwa-kitchen:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    container_name: liwa-kitchen-web
+    restart: unless-stopped
+    ports:
+      - "8080:80"

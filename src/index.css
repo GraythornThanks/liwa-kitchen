@@ -1,0 +1,178 @@
+@import "tailwindcss";
+
+@theme {
+  --color-canvas: #F7F5F0;
+  --color-surface: #FFFFFF;
+  --color-surface-subtle: #F2EFE9;
+  --color-border-warm: #E6E0D5;
+  --color-ink: #1F1D1A;
+  --color-ink-muted: #6B655D;
+  --color-hearth: #C84B24;
+  --color-hearth-hover: #AD3E1B;
+  --color-hearth-tint: #FDF1EC;
+  --color-sage: #2F6E51;
+  --color-sage-tint: #ECF6F1;
+  --color-amber-shelf: #A86008;
+  --color-amber-tint: #FEF6E7;
+  --font-sans: "PingFang SC", "Noto Sans SC", "HarmonyOS Sans SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+}
+
+:root {
+  --target-size: 32px;
+  --bottom-nav-height: 4.25rem;
+  color-scheme: light;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --target-size: 44px;
+  }
+}
+
+html {
+  background-color: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  scroll-padding-bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 1rem);
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background-color: var(--color-canvas);
+  color: var(--color-ink);
+  overflow-wrap: break-word;
+}
+
+h1, h2, h3 {
+  text-wrap: balance;
+}
+
+p, li {
+  text-wrap: pretty;
+}
+
+img, video {
+  max-inline-size: 100%;
+  block-size: auto;
+}
+
+:where(a, code) {
+  overflow-wrap: anywhere;
+}
+
+:where(button, select, input:not([type="checkbox"], [type="radio"]), [role="button"], nav a) {
+  min-block-size: var(--target-size);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Native <dialog> modal rules per modern-web-guidance (dialog & light-dismiss-a-dialog) */
+dialog {
+  padding: 0;
+  border: none;
+  background: transparent;
+  max-width: min(92vw, 32rem);
+  width: 100%;
+  margin: auto;
+  color: var(--color-ink);
+}
+
+dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  background: rgba(24, 21, 18, 0.48);
+  backdrop-filter: blur(3px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Named container queries for adaptive recipe card grids */
+.recipes-grid-container {
+  container: recipes / inline-size;
+}
+
+.recipes-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.75rem;
+}
+
+@container recipes (inline-size > 34rem) {
+  .recipes-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.875rem;
+  }
+}
+
+@container recipes (inline-size > 54rem) {
+  .recipes-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+  }
+}
+
+/* Defer rendering strictly for below-the-fold recipe cards */
+.recipe-card-item:nth-child(n + 13) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 108px;
+}
+
+/* Safe-area padding helpers */
+.safe-top {
+  padding-top: max(0.75rem, env(safe-area-inset-top, 0px));
+}
+
+.safe-bottom-bar {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+  padding-left: max(0.5rem, env(safe-area-inset-left, 0px));
+  padding-right: max(0.5rem, env(safe-area-inset-right, 0px));
+}
+
+/* Subtle custom scrollbar on desktop */
+.thin-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(107, 101, 93, 0.25) transparent;
+}
+
+/* Inline clickable timer chip in recipe steps */
+.time-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.125rem 0.5rem;
+  margin: 0 0.2rem;
+  border-radius: 9999px;
+  font-size: 0.85em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  background-color: var(--color-hearth-tint);
+  color: var(--color-hearth);
+  border: 1px solid rgba(200, 75, 36, 0.22);
+  cursor: pointer;
+  vertical-align: baseline;
+  min-block-size: auto;
+}
+
+.time-chip.is-running {
+  background-color: var(--color-hearth);
+  color: #ffffff;
+  border-color: var(--color-hearth);
+}
+
+.time-chip.is-paused {
+  background-color: var(--color-amber-tint);
+  color: var(--color-amber-shelf);
+  border-color: rgba(168, 96, 8, 0.35);
+}

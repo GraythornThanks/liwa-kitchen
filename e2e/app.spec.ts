@@ -1,0 +1,227 @@
+import { expect, test, type Page } from '@playwright/test'
+
+const SYNC_URL_RE = /kitchen-sync/
+
+function createMockCloudState() {
+  return {
+    role: 'owner',
+    inviteToken: 'inv-e2e-test',
+    ownerClaimCode: 'own-950a89',
+    friendTaboos: ['小明：海鲜过敏'],
+    tags: ['🐷 猪肉', '🐮 牛肉', '🐔 鸡肉', '🥬 素菜'],
+    recipes: [
+      {
+        id: 'r-la-jiao-chao-rou',
+        title: '农家辣椒炒肉',
+        isPublicDemo: false,
+        isSignature: false,
+        tags: ['🐷 猪肉'],
+        ingredientBowls: [
+          { id: 'b1', name: '碗 1', items: ['五花肉 切薄片'] },
+          { id: 'b2', name: '碗 2', items: ['螺丝椒 拍松滚刀切'] },
+          { id: 'b3', name: '碗 3', items: ['大蒜 拍碎', '豆豉'] },
+          { id: 'b4', name: '调料', items: ['食盐', '白糖', '鸡粉', '生抽', '蚝油', '老抽'] },
+        ],
+        ingredients: [
+          { rawName: '五花肉 切薄片', standardName: '五花肉', category: '肉禽蛋', amount: null, unit: '', amountText: '适量', role: 'main' },
+          { rawName: '螺丝椒 拍松滚刀切', standardName: '螺丝椒', category: '蔬果区', amount: null, unit: '', amountText: '适量', role: 'main' },
+        ],
+        steps: [
+          { stepNo: 1, heat: '中火', text: '起锅下五花肉煸炒 2 分钟出油脂至边缘微焦。', timerSeconds: 120 },
+          { stepNo: 2, heat: '大火', text: '下螺丝椒煸出虎皮，再下拍蒜豆豉调味出锅。' },
+        ],
+        updatedAt: '2026-12-07',
+      },
+    ],
+    events: [
+      {
+        id: 'evt-weekend',
+        eventType: 'gathering',
+        title: '周末小聚',
+        mealDate: '2026-12-12',
+        mealSlot: '晚餐',
+        headcount: 4,
+        status: 'open',
+        orderedDishes: [
+          { recipeId: 'r-la-jiao-chao-rou', portions: 1, orderedBy: '主理人' },
+        ],
+      },
+    ],
+    activeEventId: 'evt-weekend',
+    pantryStaples: null as string[] | null,
+    quickMiscItems: null as string[] | null,
+    quickFridgePicks: null as Record<string, string[]> | null,
+    aisleCategories: null as string[] | null,
+    ingredientZoneMap: null as Record<string, string> | null,
+  }
+}
+
+async function attachCloudMock(page: Page) {
+  const state = createMockCloudState()
+  await page.route(SYNC_URL_RE, async (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>
+    const action = String(body.action || '')
+
+    if (action === 'bootstrap') {
+      await route.fulfill({
+        json: {
+          ok: true,
+          role: state.role,
+          inviteToken: state.inviteToken,
+          ownerClaimCode: state.ownerClaimCode,
+          friendTaboos: state.friendTaboos,
+        },
+      })
+      return
+    }
+    if (action === 'pullAll') {
+      await route.fulfill({ json: { ok: true, ...state } })
+      return
+    }
+    if (action === 'upsertRecipe') {
+      const r = body.recipe as (typeof state.recipes)[number]
+      const idx = state.recipes.findIndex(item => item.id === r.id)
+      if (idx >= 0) state.recipes[idx] = r
+      else state.recipes.unshift(r)
+      await route.fulfill({ json: { ok: true } })
+      return
+    }
+    if (action === 'pushEvents') {
+      if (Array.isArray(body.events)) state.events = body.events as typeof state.events
+      if (typeof body.activeEventId === 'string') state.activeEventId = body.activeEventId
+      await route.fulfill({ json: { ok: true } })
+      return
+    }
+    if (action === 'pushSpaceMeta') {
+      if (Array.isArray(body.tags)) state.tags = body.tags as string[]
+      if (Array.isArray(body.friendTaboos)) state.friendTaboos = body.friendTaboos as string[]
+      if (Array.isArray(body.aisleCategories)) state.aisleCategories = body.aisleCategories as string[]
+      if (body.ingredientZoneMap) state.ingredientZoneMap = body.ingredientZoneMap as Record<string, string>
+      await route.fulfill({ json: { ok: true } })
+      return
+    }
+    if (action === 'enterEventInvite') {
+      if (body.inviteToken !== state.inviteToken) {
+        await route.fulfill({ json: { ok: false, message: '该聚餐邀约链接已过期' } })
+        return
+      }
+      await route.fulfill({
+        json: {
+          ok: true,
+          role: 'friend',
+          inviteToken: state.inviteToken,
+          event: state.events[0],
+          events: state.events,
+          recipes: state.recipes,
+          tags: state.tags,
+          friendTaboos: state.friendTaboos,
+        },
+      })
+      return
+    }
+    if (action === 'friendMutateOrder') {
+      const evt = state.events[0]
+      if (body.op === 'orderOrSecond' && typeof body.recipeId === 'string') {
+        const idx = evt.orderedDishes.findIndex(d => d.recipeId === body.recipeId)
+        const diner = String(body.orderedBy || '好友')
+        if (idx < 0) {
+          evt.orderedDishes.push({ recipeId: body.recipeId, portions: 1, orderedBy: diner })
+        } else {
+          evt.orderedDishes[idx].orderedBy = `${evt.orderedDishes[idx].orderedBy}、${diner}`
+        }
+      }
+      await route.fulfill({ json: { ok: true, event: evt } })
+      return
+    }
+
+    await route.fulfill({ json: { ok: true } })
+  })
+  return state
+}
+
+test.describe('黎哇厨房 React PWA 全链路与多视口验收', () => {
+  test('核心闭环：分碗菜谱查看 -> 行内计时 -> 跟做常亮模式 -> 新建菜谱按需展开火候与分组预设', async ({
+    page,
+  }) => {
+    await attachCloudMock(page)
+    await page.goto('/')
+
+    await expect(page.getByText('农家辣椒炒肉')).toBeVisible()
+    await expect(page.getByText('3 碗备菜 · 2 步')).toBeVisible()
+
+    // 进入详情页验证「用料（3 碗）」、无量调料与行内计时
+    await page.getByText('农家辣椒炒肉').click()
+    await expect(page.getByText('用料（3 碗）')).toBeVisible()
+    await expect(page.getByText('碗 1', { exact: true })).toBeVisible()
+    await expect(page.getByText('调料', { exact: true })).toBeVisible()
+
+    await page.locator('.time-chip', { hasText: '2分钟' }).click()
+    await expect(page.getByText(/农家辣椒炒肉.*#1/)).toBeVisible()
+
+    // 进入跟做模式，核对备菜碗并切换单卡视图
+    await page.getByRole('button', { name: '跟做模式' }).click()
+    await expect(page.getByText(/备菜核对（0\/4）· 3 碗/)).toBeVisible()
+    await page.getByRole('button', { name: '单卡翻页视图' }).click()
+    await expect(page.getByText('#1 / 2')).toBeVisible()
+
+    // 返回并新建菜谱，验证下三角展开预设与火焰/时钟按需展开
+    await page.goto('/recipes/new')
+    await expect(page.getByText('用料（1 碗）')).toBeVisible()
+    await expect(page.getByRole('button', { name: '腌肉', exact: true })).toHaveCount(0)
+    await page.locator('.batch-preset-toggle').first().click()
+    await page.getByRole('button', { name: '腌肉', exact: true }).click()
+
+    await page.getByPlaceholder('菜谱名称').fill('湘味小炒鸡')
+    await page.getByPlaceholder('用料').first().fill('文昌鸡 半只 剁小块')
+
+    await expect(page.getByRole('button', { name: '大火转小火', exact: true })).toHaveCount(0)
+    await page.locator('.step-heat-toggle').first().click()
+    await page.getByRole('button', { name: '大火', exact: true }).click()
+    await page.getByPlaceholder('第 1 步做法').fill('热锅宽油大火煎炒鸡块 3 分钟出香。')
+
+    await page.getByRole('button', { name: '完成' }).click()
+    await expect(page.getByRole('heading', { name: '湘味小炒鸡' })).toBeVisible()
+  })
+
+  test('饭局 -> 好友受邀网页点菜 -> 购物清单与冰箱配菜闭环', async ({ page }) => {
+    await attachCloudMock(page)
+    await page.goto('/events')
+
+    await expect(page.getByRole('heading', { name: '周末小聚' })).toBeVisible()
+    await page.getByRole('button', { name: '生成买菜清单' }).click()
+    await expect(page).toHaveURL(/\/kitchen/)
+    await expect(page.getByText('五花肉')).toBeVisible()
+    await expect(page.getByText('螺丝椒')).toBeVisible()
+
+    // 切到冰箱 Tab 验证快捷胶囊入库与配菜
+    await page.getByRole('button', { name: /冰箱/ }).click()
+    await page.getByRole('button', { name: '+ 鸡蛋' }).click()
+    await expect(page.getByText('✓ 鸡蛋')).toBeVisible()
+
+    // 模拟好友打开微信群点菜网页链接
+    await page.goto('/invite?eventId=evt-weekend&token=inv-e2e-test')
+    await page.getByPlaceholder('你的昵称').fill('阿强')
+    await page.getByRole('button', { name: '开始点菜' }).click()
+    await expect(page.getByRole('heading', { name: '周末小聚' })).toBeVisible()
+    await page.getByRole('button', { name: '+1 附议' }).click()
+    await expect(page.getByText('已点：主理人、阿强')).toBeVisible()
+  })
+
+  for (const vp of [
+    { name: '小屏手机', width: 320, height: 568 },
+    { name: '主流手机', width: 390, height: 844 },
+    { name: '平板横屏', width: 1024, height: 768 },
+  ]) {
+    test(`响应式无横向溢出检查：${vp.name} (${vp.width}×${vp.height})`, async ({ page }) => {
+      await attachCloudMock(page)
+      await page.setViewportSize({ width: vp.width, height: vp.height })
+      for (const route of ['/', '/events', '/kitchen', '/manage', '/recipes/r-la-jiao-chao-rou']) {
+        await page.goto(route)
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth,
+        )
+        expect(overflow, `${vp.name} on ${route} has horizontal overflow`).toBeLessThanOrEqual(2)
+      }
+    })
+  }
+})
