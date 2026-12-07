@@ -35,9 +35,9 @@ export default function AppShell({ children, hideNav = false, currentRecipeId }:
         <aside className="hidden lg:flex lg:flex-col lg:w-56 lg:shrink-0 lg:sticky lg:top-0 lg:h-dvh bg-surface border-r border-border-warm px-4 py-5 justify-between">
           <div>
             <div className="flex items-center gap-2.5 px-2 pb-6">
-              <img src="/icon.svg" alt="黎哇厨房" className="w-9 h-9 rounded-xl shadow-sm" />
+              <img src="/icon.svg" alt="李娃厨房" className="w-9 h-9 rounded-xl shadow-sm" />
               <div>
-                <div className="text-base font-bold tracking-tight text-ink">黎哇厨房</div>
+                <div className="text-base font-bold tracking-tight text-ink">李娃厨房</div>
                 <div className="text-xs text-ink-muted">私房菜本与聚餐点菜</div>
               </div>
             </div>

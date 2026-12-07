@@ -213,7 +213,7 @@ export default function RecipesPage() {
       {role !== 'owner' && recipes.length === 0 && (
         <div className="mb-4 p-4 rounded-2xl bg-surface border border-hearth/30 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="text-sm font-bold text-ink">欢迎来到黎哇厨房</div>
+            <div className="text-sm font-bold text-ink">欢迎来到李娃厨房</div>
             <p className="text-xs text-ink-muted mt-0.5 mb-0">
               输入主理人登录口令即可同步云端 92 道私房菜谱与 15 个默认分类，本设备自动记住登录态。
             </p>

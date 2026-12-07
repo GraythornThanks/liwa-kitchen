@@ -126,7 +126,7 @@ export default function InvitePage() {
     <AppShell hideNav>
       <div className="max-w-4xl mx-auto pb-12">
         {loading ? (
-          <div className="py-20 text-center text-sm text-ink-muted">正在进入黎哇厨房点菜...</div>
+          <div className="py-20 text-center text-sm text-ink-muted">正在进入李娃厨房点菜...</div>
         ) : errorMsg ? (
           <div className="bg-surface border border-red-200 rounded-2xl p-8 text-center mt-8">
             <ShieldAlert className="w-10 h-10 text-red-500 mx-auto mb-3" aria-hidden="true" />
@@ -140,9 +140,9 @@ export default function InvitePage() {
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <div className="flex items-center gap-2">
-                    <img src="/icon.svg" alt="黎哇厨房" className="w-7 h-7 rounded-lg" />
+                    <img src="/icon.svg" alt="李娃厨房" className="w-7 h-7 rounded-lg" />
                     <h1 className="text-lg sm:text-xl font-bold text-ink m-0">
-                      {event?.title || '黎哇厨房聚餐点菜'}
+                      {event?.title || '李娃厨房聚餐点菜'}
                     </h1>
                   </div>
                   <p className="text-xs text-ink-muted mt-1 mb-0 tabular-nums">

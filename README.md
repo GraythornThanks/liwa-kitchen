@@ -1,4 +1,4 @@
-# 黎哇厨房（Liwa Kitchen）
+# 李娃厨房（Liwa Kitchen）
 
 基于 **React 19 + TypeScript + Vite 6 + Tailwind CSS v4 + Zustand + Capacitor 7** 重构的私房菜本与好友聚餐点菜助手，一套代码同时产出 **Web（PWA 离线网页）** 与 **Android APK**，继续直连原 CloudBase 云端数据库（保留全部 15 个默认分类与 92 道分碗菜谱）。
 

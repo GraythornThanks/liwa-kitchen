@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "黎哇厨房 —— 私房菜本与好友聚餐点菜助手 (React + Vite PWA + Capacitor Android)",
+  "description": "李娃厨房 —— 私房菜本与好友聚餐点菜助手 (React + Vite PWA + Capacitor Android)",
   "scripts": {
     "dev": "vite --host",
     "build": "tsc -b && vite build",

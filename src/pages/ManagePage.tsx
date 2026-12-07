@@ -156,7 +156,7 @@ export default function ManagePage() {
           <div>
             <h1 className="text-xl font-bold text-ink m-0">厨房管理</h1>
             <p className="text-xs text-ink-muted mt-0.5 mb-0">
-              黎哇厨房 v1.0.0 · React + Vite PWA &amp; Android APK
+              李娃厨房 v1.0.0 · React + Vite PWA &amp; Android APK
             </p>
           </div>
           <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-sage-tint text-sage text-xs font-bold">

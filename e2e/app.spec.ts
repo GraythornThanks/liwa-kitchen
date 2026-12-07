@@ -139,7 +139,7 @@ async function attachCloudMock(page: Page) {
   return state
 }
 
-test.describe('黎哇厨房 React PWA 全链路与多视口验收', () => {
+test.describe('李娃厨房 React PWA 全链路与多视口验收', () => {
   test('核心闭环：分碗菜谱查看 -> 行内计时 -> 跟做常亮模式 -> 新建菜谱按需展开火候与分组预设', async ({
     page,
   }) => {
