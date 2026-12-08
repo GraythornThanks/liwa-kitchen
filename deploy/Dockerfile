@@ -4,7 +4,7 @@ RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY . .
-ARG VITE_CLOUDBASE_HTTP_URL=https://cookbook-d6gsehp09c929ba9c.service.tcloudbase.com/kitchen-sync
+ARG VITE_CLOUDBASE_HTTP_URL=/api/kitchen-sync
 ENV VITE_CLOUDBASE_HTTP_URL=$VITE_CLOUDBASE_HTTP_URL
 RUN pnpm build
 

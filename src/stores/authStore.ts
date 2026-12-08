@@ -1,73 +1,167 @@
 import { create } from 'zustand'
 import { repository } from '@/adapters/repository'
-import type { UserRole } from '@/types/domain'
+import type { AccountUser, ApiTokenRecord, UserRole } from '@/types/domain'
 
 interface AuthState {
+  authenticated: boolean
+  user: AccountUser | null
+  authType: 'session' | 'api_token' | null
   role: UserRole
   initialized: boolean
   loading: boolean
   inviteToken: string
-  ownerClaimCode: string
   friendTaboos: string[]
   dinerNickname: string
+  apiTokens: ApiTokenRecord[]
+  users: AccountUser[]
 
-  initAuth: (launchInviteToken?: string) => Promise<UserRole>
-  claimOwner: (passcode: string) => Promise<{ ok: boolean; message?: string }>
-  updateOwnerPasscode: (nextCode: string) => Promise<{ ok: boolean; message?: string }>
+  initAuth: () => Promise<boolean>
+  login: (username: string, password: string) => Promise<{ ok: boolean; message?: string }>
+  loginByToken: (accessToken: string) => Promise<{ ok: boolean; message?: string }>
+  logout: () => Promise<void>
+  changePassword: (
+    currentPassword: string,
+    newPassword: string,
+  ) => Promise<{ ok: boolean; message?: string }>
+  refreshSecurityLists: () => Promise<void>
+  createApiToken: (
+    name: string,
+    expiresInDays?: number,
+  ) => Promise<{ ok: boolean; message?: string; rawToken?: string }>
+  revokeApiToken: (tokenId: string) => Promise<{ ok: boolean; message?: string }>
+  createUser: (username: string, password: string) => Promise<{ ok: boolean; message?: string }>
+  deleteUser: (userId: string) => Promise<{ ok: boolean; message?: string }>
   rotateInviteToken: () => Promise<string>
   setDinerNickname: (name: string) => void
   setFriendTaboosFromSync: (taboos: string[]) => void
+  setSecurityListsFromSync: (apiTokens?: ApiTokenRecord[], users?: AccountUser[]) => void
   addFriendTaboo: (rule: string) => Promise<boolean>
   removeFriendTaboo: (rule: string) => Promise<void>
   clearPersonTaboos: (person: string) => Promise<void>
-  logoutOwner: () => void
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
+  authenticated: repository.hasCachedSession(),
+  user: repository.getCachedUser(),
+  authType: repository.getCachedAuthType(),
   role: repository.getCachedRole(),
   initialized: false,
   loading: false,
   inviteToken: repository.getInviteToken(),
-  ownerClaimCode: repository.getOwnerClaimCode(),
   friendTaboos: [],
   dinerNickname: repository.getDinerNickname(),
+  apiTokens: [],
+  users: [],
 
-  initAuth: async (launchInviteToken?: string) => {
+  initAuth: async () => {
     set({ loading: true })
     try {
-      const role = await repository.resolveUserRole(launchInviteToken)
+      const session = await repository.resolveSession()
       set({
-        role,
+        authenticated: session.authenticated,
+        user: session.user,
+        authType: session.authType,
+        role: session.role,
         initialized: true,
         inviteToken: repository.getInviteToken(),
-        ownerClaimCode: repository.getOwnerClaimCode(),
         dinerNickname: repository.getDinerNickname(),
       })
-      return role
+      return session.authenticated
     } finally {
       set({ loading: false, initialized: true })
     }
   },
 
-  claimOwner: async (passcode: string) => {
-    const res = await repository.claimOwnerByCode(passcode)
-    if (res.ok) {
+  login: async (username: string, password: string) => {
+    const res = await repository.loginWithPassword(username, password)
+    if (res.ok && res.user) {
       set({
+        authenticated: true,
+        user: res.user,
+        authType: res.authType || 'session',
         role: 'owner',
         initialized: true,
         inviteToken: repository.getInviteToken(),
-        ownerClaimCode: repository.getOwnerClaimCode(),
+        apiTokens: res.apiTokens || [],
+        users: res.users || [],
       })
+      return { ok: true }
     }
-    return res
+    return { ok: false, message: res.message || '账号或密码不正确' }
   },
 
-  updateOwnerPasscode: async (nextCode: string) => {
-    const res = await repository.updateOwnerPasscode(nextCode)
-    if (res.ok) {
-      set({ ownerClaimCode: repository.getOwnerClaimCode() })
+  loginByToken: async (accessToken: string) => {
+    const res = await repository.loginWithToken(accessToken)
+    if (res.ok && res.user) {
+      set({
+        authenticated: true,
+        user: res.user,
+        authType: res.authType || 'api_token',
+        role: 'owner',
+        initialized: true,
+        inviteToken: repository.getInviteToken(),
+        apiTokens: res.apiTokens || [],
+        users: res.users || [],
+      })
+      return { ok: true }
     }
-    return res
+    return { ok: false, message: res.message || '访问令牌无效或已过期' }
+  },
+
+  logout: async () => {
+    await repository.logout()
+    set({
+      authenticated: false,
+      user: null,
+      authType: null,
+      role: 'guest',
+      apiTokens: [],
+      users: [],
+    })
+  },
+
+  changePassword: async (currentPassword: string, newPassword: string) => {
+    return repository.changePassword(currentPassword, newPassword)
+  },
+
+  refreshSecurityLists: async () => {
+    const [apiTokens, users] = await Promise.all([
+      repository.listApiTokens(),
+      repository.listUsers(),
+    ])
+    set({ apiTokens, users })
+  },
+
+  createApiToken: async (name: string, expiresInDays = 0) => {
+    const res = await repository.createApiToken(name, expiresInDays)
+    if (res.ok && res.apiTokens) {
+      set({ apiTokens: res.apiTokens })
+    }
+    return { ok: res.ok, message: res.message, rawToken: res.rawToken }
+  },
+
+  revokeApiToken: async (tokenId: string) => {
+    const res = await repository.revokeApiToken(tokenId)
+    if (res.ok && res.apiTokens) {
+      set({ apiTokens: res.apiTokens })
+    }
+    return { ok: res.ok, message: res.message }
+  },
+
+  createUser: async (username: string, password: string) => {
+    const res = await repository.createUser(username, password)
+    if (res.ok && res.users) {
+      set({ users: res.users })
+    }
+    return { ok: res.ok, message: res.message }
+  },
+
+  deleteUser: async (userId: string) => {
+    const res = await repository.deleteUser(userId)
+    if (res.ok && res.users) {
+      set({ users: res.users })
+    }
+    return { ok: res.ok, message: res.message }
   },
 
   rotateInviteToken: async () => {
@@ -84,6 +178,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   setFriendTaboosFromSync: (taboos: string[]) => {
     set({ friendTaboos: [...taboos] })
+  },
+
+  setSecurityListsFromSync: (apiTokens?: ApiTokenRecord[], users?: AccountUser[]) => {
+    set(s => ({
+      apiTokens: apiTokens !== undefined ? apiTokens : s.apiTokens,
+      users: users !== undefined ? users : s.users,
+    }))
   },
 
   addFriendTaboo: async (rule: string) => {
@@ -112,9 +213,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ friendTaboos: next })
     await repository.saveFriendTaboos(next)
   },
-
-  logoutOwner: () => {
-    repository.saveUserRole('guest')
-    set({ role: 'guest' })
-  },
 }))
+
+repository.onUnauthorized(() => {
+  useAuthStore.setState({
+    authenticated: false,
+    user: null,
+    authType: null,
+    role: 'guest',
+    apiTokens: [],
+    users: [],
+  })
+})

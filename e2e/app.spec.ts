@@ -56,26 +56,82 @@ function createMockCloudState() {
   }
 }
 
-async function attachCloudMock(page: Page) {
+async function attachCloudMock(page: Page, startAuthenticated = true) {
   const state = createMockCloudState()
+  let isAuthed = startAuthenticated
+  const validToken = 'lks_e2e_mock_session_token'
+
+  if (startAuthenticated) {
+    await page.addInitScript((tok) => {
+      localStorage.setItem('liwa_auth_token_v1', JSON.stringify(tok))
+      localStorage.setItem(
+        'liwa_auth_user_v1',
+        JSON.stringify({ id: 'usr-admin', username: 'admin', role: 'owner' }),
+      )
+      localStorage.setItem('liwa_user_role_v1', JSON.stringify('owner'))
+    }, validToken)
+  }
+
   await page.route(SYNC_URL_RE, async (route) => {
     const body = route.request().postDataJSON() as Record<string, unknown>
     const action = String(body.action || '')
 
+    if (action === 'login') {
+      if (body.username === 'admin' && body.password === '108155') {
+        isAuthed = true
+        await route.fulfill({
+          json: {
+            ok: true,
+            authenticated: true,
+            token: validToken,
+            user: { id: 'usr-admin', username: 'admin', role: 'owner' },
+            ...state,
+          },
+        })
+      } else {
+        await route.fulfill({
+          status: 401,
+          json: { ok: false, message: '账号或密码不正确' },
+        })
+      }
+      return
+    }
+
     if (action === 'bootstrap') {
+      if (!isAuthed) {
+        await route.fulfill({
+          json: { ok: true, authenticated: false, role: 'guest' },
+        })
+        return
+      }
       await route.fulfill({
         json: {
           ok: true,
-          role: state.role,
+          authenticated: true,
+          role: 'owner',
+          user: { id: 'usr-admin', username: 'admin', role: 'owner' },
           inviteToken: state.inviteToken,
-          ownerClaimCode: state.ownerClaimCode,
           friendTaboos: state.friendTaboos,
         },
       })
       return
     }
     if (action === 'pullAll') {
-      await route.fulfill({ json: { ok: true, ...state } })
+      if (!isAuthed) {
+        await route.fulfill({
+          status: 401,
+          json: { ok: false, code: 'UNAUTHORIZED', role: 'guest' },
+        })
+        return
+      }
+      await route.fulfill({
+        json: {
+          ok: true,
+          authenticated: true,
+          user: { id: 'usr-admin', username: 'admin', role: 'owner' },
+          ...state,
+        },
+      })
       return
     }
     if (action === 'upsertRecipe') {

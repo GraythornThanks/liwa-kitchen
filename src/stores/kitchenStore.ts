@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core'
 import { create } from 'zustand'
 import { repository } from '@/adapters/repository'
 import { aggregateShoppingList } from '@/core/aggregator'
@@ -153,6 +154,7 @@ export const useKitchenStore = create<KitchenState>((set, get) => ({
     try {
       const snap = await repository.pullCloudSnapshot()
       useAuthStore.getState().setFriendTaboosFromSync(snap.friendTaboos)
+      useAuthStore.getState().setSecurityListsFromSync(snap.apiTokens, snap.users)
       useRecipeStore.getState().hydrateFromSnapshot(snap.recipes, snap.tags)
 
       const activeId =
@@ -234,7 +236,23 @@ export const useKitchenStore = create<KitchenState>((set, get) => ({
       ? get().events.find(e => e.id === eventId)
       : get().getActiveEvent()
     const token = useAuthStore.getState().inviteToken || repository.getInviteToken()
-    const origin = typeof window !== 'undefined' ? window.location.origin : ''
+    const configuredOrigin = ((import.meta.env.VITE_PUBLIC_WEB_ORIGIN as string | undefined) || '')
+      .trim()
+      .replace(/\/+$/, '')
+    let origin = configuredOrigin
+    if (!origin && Capacitor.isNativePlatform()) {
+      const apiUrl = (import.meta.env.VITE_CLOUDBASE_HTTP_URL as string | undefined) || ''
+      try {
+        if (/^https?:\/\//i.test(apiUrl)) {
+          origin = new URL(apiUrl).origin
+        }
+      } catch {
+        // ignore invalid URL
+      }
+    }
+    if (!origin && typeof window !== 'undefined') {
+      origin = window.location.origin
+    }
     const params = new URLSearchParams()
     if (evt?.id) params.set('eventId', evt.id)
     if (token) params.set('token', token)

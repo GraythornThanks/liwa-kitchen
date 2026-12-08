@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react'
-import { NavLink, useLocation } from 'react-router-dom'
-import { BookOpen, CalendarHeart, Settings, ShoppingBasket } from 'lucide-react'
+import { NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { BookOpen, CalendarHeart, LogOut, Settings, ShoppingBasket } from 'lucide-react'
+import { useAuthStore } from '@/stores/authStore'
 import { useKitchenStore } from '@/stores/kitchenStore'
+import { toast } from '@/stores/toastStore'
 import GlobalTimerBar from './GlobalTimerBar'
 import ToastHost from './ToastHost'
 
@@ -30,6 +32,9 @@ export default function AppShell({
   narrow = false,
 }: AppShellProps) {
   const location = useLocation()
+  const navigate = useNavigate()
+  const currentUser = useAuthStore(s => s.user)
+  const logout = useAuthStore(s => s.logout)
   const activeEvent = useKitchenStore(s => s.getActiveEvent())
   const shoppingCount = useKitchenStore(
     s => s.shoppingItems.filter(i => !i.isStaple && !i.checked).length,
@@ -91,6 +96,28 @@ export default function AppShell({
               })}
             </nav>
           </div>
+
+          {currentUser && (
+            <div className="pt-4 border-t border-line flex items-center justify-between gap-2 px-1">
+              <div className="min-w-0">
+                <div className="text-xs text-ink-muted">当前账号</div>
+                <div className="text-sm font-bold text-ink truncate">{currentUser.username}</div>
+              </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  await logout()
+                  toast('已退出登录')
+                  navigate('/login', { replace: true })
+                }}
+                aria-label="退出登录"
+                title="退出登录"
+                className="icon-btn shrink-0 text-ink-muted hover:text-chili"
+              >
+                <LogOut className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+          )}
         </aside>
       )}
 

@@ -5,7 +5,8 @@ const config: CapacitorConfig = {
   appName: '李娃厨房',
   webDir: 'dist',
   server: {
-    androidScheme: 'https',
+    androidScheme: 'http',
+    cleartext: true,
   },
   plugins: {
     LocalNotifications: {

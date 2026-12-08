@@ -1,0 +1,13 @@
+.git
+node_modules
+dist
+dist-release
+data
+android
+e2e
+test-results
+playwright-report
+.env
+.env.*
+.secrets
+*.zip

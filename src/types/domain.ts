@@ -1,5 +1,24 @@
 export type UserRole = 'owner' | 'friend' | 'guest'
 
+export interface AccountUser {
+  id: string
+  username: string
+  role: UserRole
+  createdAt?: string
+  updatedAt?: string
+}
+
+export interface ApiTokenRecord {
+  id: string
+  name: string
+  username: string
+  tokenPrefix: string
+  createdAt: string
+  lastUsedAt: string | null
+  expiresAt: string | null
+  expired?: boolean
+}
+
 export type IngredientRole = 'main' | 'sub' | 'seasoning'
 
 export type AisleCategory =

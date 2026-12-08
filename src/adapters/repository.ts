@@ -8,6 +8,8 @@ import {
 import { legacyIngredientsToBowls } from '@/core/parser'
 import { INITIAL_RECIPE_TAGS } from '@/core/seed/demoRecipes'
 import type {
+  AccountUser,
+  ApiTokenRecord,
   FridgeItem,
   MealEvent,
   Recipe,
@@ -16,8 +18,7 @@ import type {
   UserRole,
 } from '@/types/domain'
 
-const DEFAULT_CLOUDBASE_URL =
-  'https://cookbook-d6gsehp09c929ba9c.service.tcloudbase.com/kitchen-sync'
+const DEFAULT_CLOUDBASE_URL = '/api/kitchen-sync'
 
 export const STORAGE_KEYS = {
   RECIPES: 'liwa_recipes_v1',
@@ -33,7 +34,9 @@ export const STORAGE_KEYS = {
   AISLES: 'liwa_aisles_v1',
   INGREDIENT_ZONES: 'liwa_ingredient_zones_v1',
   INVITE_TOKEN: 'liwa_invite_token_v1',
-  OWNER_CLAIM_CODE: 'liwa_owner_claim_code_v1',
+  AUTH_TOKEN: 'liwa_auth_token_v1',
+  AUTH_USER: 'liwa_auth_user_v1',
+  AUTH_TYPE: 'liwa_auth_type_v1',
   CLIENT_UID: 'liwa_client_uid_v1',
   DINER_NICKNAME: 'liwa_diner_nickname_v1',
   ROLE: 'liwa_user_role_v1',
@@ -64,6 +67,17 @@ function writeLocal<T>(key: string, value: T): void {
     }
   } catch {
     memoryFallback.set(key, serialized)
+  }
+}
+
+function removeLocal(key: string): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(key)
+    }
+    memoryFallback.delete(key)
+  } catch {
+    memoryFallback.delete(key)
   }
 }
 
@@ -114,12 +128,26 @@ export interface CloudSyncStatusListener {
   (errMessage: string): void
 }
 
+export interface UnauthorizedListener {
+  (): void
+}
+
+export interface SessionResolution {
+  authenticated: boolean
+  role: UserRole
+  user: AccountUser | null
+  authType: 'session' | 'api_token' | null
+}
+
+const PUBLIC_ACTIONS = new Set(['login', 'enterEventInvite', 'friendMutateOrder', 'bootstrap'])
+
 class CloudKitchenRepository {
   private cloudHttpUrl =
     (import.meta.env.VITE_CLOUDBASE_HTTP_URL as string | undefined) || DEFAULT_CLOUDBASE_URL
-  private inflightRolePromise: Promise<UserRole> | null = null
+  private inflightSessionPromise: Promise<SessionResolution> | null = null
   private cloudWriteQueue: Promise<unknown> = Promise.resolve()
   private errorListeners = new Set<CloudSyncStatusListener>()
+  private unauthorizedListeners = new Set<UnauthorizedListener>()
 
   get isCloudConnected(): boolean {
     return Boolean(this.cloudHttpUrl)
@@ -130,9 +158,20 @@ class CloudKitchenRepository {
     return () => this.errorListeners.delete(listener)
   }
 
+  onUnauthorized(listener: UnauthorizedListener): () => void {
+    this.unauthorizedListeners.add(listener)
+    return () => this.unauthorizedListeners.delete(listener)
+  }
+
   private emitError(message: string): void {
     for (const fn of this.errorListeners) {
       fn(message)
+    }
+  }
+
+  private emitUnauthorized(): void {
+    for (const fn of this.unauthorizedListeners) {
+      fn()
     }
   }
 
@@ -142,6 +181,85 @@ class CloudKitchenRepository {
     const uid = `uid-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
     writeLocal(STORAGE_KEYS.CLIENT_UID, uid)
     return uid
+  }
+
+  getAuthToken(): string {
+    return readLocal<string>(STORAGE_KEYS.AUTH_TOKEN, '')
+  }
+
+  getCachedUser(): AccountUser | null {
+    return readLocal<AccountUser | null>(STORAGE_KEYS.AUTH_USER, null)
+  }
+
+  getCachedAuthType(): 'session' | 'api_token' | null {
+    return readLocal<'session' | 'api_token' | null>(STORAGE_KEYS.AUTH_TYPE, null)
+  }
+
+  hasCachedSession(): boolean {
+    return Boolean(this.getAuthToken() && this.getCachedUser())
+  }
+
+  clearAuthSession(): void {
+    removeLocal(STORAGE_KEYS.AUTH_TOKEN)
+    removeLocal(STORAGE_KEYS.AUTH_USER)
+    removeLocal(STORAGE_KEYS.AUTH_TYPE)
+    writeLocal(STORAGE_KEYS.ROLE, 'guest')
+  }
+
+  private persistAuthSession(
+    token: string,
+    user: AccountUser,
+    authType: 'session' | 'api_token' = 'session',
+  ): void {
+    writeLocal(STORAGE_KEYS.AUTH_TOKEN, token)
+    writeLocal(STORAGE_KEYS.AUTH_USER, user)
+    writeLocal(STORAGE_KEYS.AUTH_TYPE, authType)
+    writeLocal(STORAGE_KEYS.ROLE, 'owner')
+  }
+
+  private hydrateSnapshotFromPayload(cloud: Record<string, unknown>): void {
+    if (typeof cloud.inviteToken === 'string' && cloud.inviteToken) {
+      writeLocal(STORAGE_KEYS.INVITE_TOKEN, cloud.inviteToken)
+    }
+    if (Array.isArray(cloud.pantryStaples)) {
+      writeLocal(STORAGE_KEYS.PANTRY_STAPLES, cloud.pantryStaples)
+    }
+    if (Array.isArray(cloud.quickMiscItems)) {
+      writeLocal(STORAGE_KEYS.QUICK_MISC, cloud.quickMiscItems)
+    }
+    if (
+      cloud.quickFridgePicks
+      && typeof cloud.quickFridgePicks === 'object'
+      && !Array.isArray(cloud.quickFridgePicks)
+    ) {
+      writeLocal(STORAGE_KEYS.QUICK_FRIDGE, cloud.quickFridgePicks)
+    }
+    if (Array.isArray(cloud.aisleCategories) && cloud.aisleCategories.length > 0) {
+      writeLocal(STORAGE_KEYS.AISLES, cloud.aisleCategories)
+    }
+    if (
+      cloud.ingredientZoneMap
+      && typeof cloud.ingredientZoneMap === 'object'
+      && !Array.isArray(cloud.ingredientZoneMap)
+    ) {
+      writeLocal(STORAGE_KEYS.INGREDIENT_ZONES, cloud.ingredientZoneMap)
+    }
+    if (Array.isArray(cloud.tags)) {
+      writeLocal(STORAGE_KEYS.TAGS, cloud.tags)
+    }
+    if (Array.isArray(cloud.friendTaboos)) {
+      writeLocal(STORAGE_KEYS.TABOOS, cloud.friendTaboos)
+    }
+    if (Array.isArray(cloud.events)) {
+      writeLocal(STORAGE_KEYS.EVENTS, cloud.events)
+    }
+    if (typeof cloud.activeEventId === 'string') {
+      writeLocal(STORAGE_KEYS.ACTIVE_EVENT_ID, cloud.activeEventId)
+    }
+    if (Array.isArray(cloud.recipes)) {
+      const normalized = (cloud.recipes as Recipe[]).map(r => ensureRecipeCompat(r))
+      writeLocal(STORAGE_KEYS.RECIPES, normalized)
+    }
   }
 
   private async callKitchenSync(
@@ -171,23 +289,46 @@ class CloudKitchenRepository {
   ): Promise<Record<string, unknown> | null> {
     if (typeof fetch === 'undefined') return null
     const clientUid = this.getClientUid()
+    const authToken = this.getAuthToken()
+    const action = typeof data.action === 'string' ? data.action : ''
     const payload = { ...data, clientUid }
+
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'x-client-uid': clientUid,
+    }
+    if (authToken) {
+      headers.Authorization = `Bearer ${authToken}`
+    }
 
     try {
       const res = await fetch(this.cloudHttpUrl, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-client-uid': clientUid,
-        },
+        headers,
         body: JSON.stringify(payload),
       })
 
-      if (!res.ok) {
+      let parsed: Record<string, unknown> | null = null
+      try {
+        parsed = (await res.json()) as Record<string, unknown>
+      } catch {
+        parsed = null
+      }
+
+      if (
+        (res.status === 401 || parsed?.code === 'UNAUTHORIZED')
+        && !PUBLIC_ACTIONS.has(action)
+      ) {
+        this.clearAuthSession()
+        this.emitUnauthorized()
+        return parsed
+      }
+
+      if (!res.ok && !parsed) {
         return null
       }
-      const parsed = (await res.json()) as Record<string, unknown>
-      if (parsed?.ok === false && typeof parsed.message === 'string') {
+
+      if (parsed?.ok === false && typeof parsed.message === 'string' && action !== 'login') {
         this.emitError(parsed.message)
       }
       return parsed
@@ -196,115 +337,253 @@ class CloudKitchenRepository {
     }
   }
 
-  async resolveUserRole(launchInviteToken?: string): Promise<UserRole> {
-    const fallbackRole = readLocal<UserRole>(STORAGE_KEYS.ROLE, 'guest')
-    if (!this.isCloudConnected) return fallbackRole
-
-    if (this.inflightRolePromise && !launchInviteToken) {
-      return this.inflightRolePromise
+  async resolveSession(): Promise<SessionResolution> {
+    const token = this.getAuthToken()
+    if (!token) {
+      this.clearAuthSession()
+      return { authenticated: false, role: 'guest', user: null, authType: null }
     }
 
-    const req = (async (): Promise<UserRole> => {
-      const res = await this.callKitchenSync({
-        action: 'bootstrap',
-        inviteToken: launchInviteToken || '',
-        allowInitOwner: false,
-      })
-      if (res?.ok && (res.role === 'owner' || res.role === 'friend' || res.role === 'guest')) {
-        const nextRole = res.role as UserRole
-        writeLocal(STORAGE_KEYS.ROLE, nextRole)
+    if (this.inflightSessionPromise) {
+      return this.inflightSessionPromise
+    }
+
+    const req = (async (): Promise<SessionResolution> => {
+      const res = await this.callKitchenSync({ action: 'bootstrap' })
+      if (!res) {
+        // Network temporarily unreachable: allow offline access ONLY if user was already logged in
+        const cachedUser = this.getCachedUser()
+        if (cachedUser) {
+          return {
+            authenticated: true,
+            role: 'owner',
+            user: cachedUser,
+            authType: this.getCachedAuthType() || 'session',
+          }
+        }
+        return { authenticated: false, role: 'guest', user: null, authType: null }
+      }
+
+      if (res.ok && res.authenticated === true && res.user && typeof res.user === 'object') {
+        const user = res.user as AccountUser
+        const authType = res.authType === 'api_token' ? 'api_token' : 'session'
+        this.persistAuthSession(token, user, authType)
         if (typeof res.inviteToken === 'string' && res.inviteToken) {
           writeLocal(STORAGE_KEYS.INVITE_TOKEN, res.inviteToken)
-        }
-        if (typeof res.ownerClaimCode === 'string' && res.ownerClaimCode) {
-          writeLocal(STORAGE_KEYS.OWNER_CLAIM_CODE, res.ownerClaimCode)
         }
         if (Array.isArray(res.friendTaboos)) {
           writeLocal(STORAGE_KEYS.TABOOS, res.friendTaboos)
         }
-        return nextRole
+        return { authenticated: true, role: 'owner', user, authType }
       }
-      return fallbackRole
+
+      this.clearAuthSession()
+      return { authenticated: false, role: 'guest', user: null, authType: null }
     })()
 
-    if (!launchInviteToken) {
-      this.inflightRolePromise = req
-      req.finally(() => {
-        this.inflightRolePromise = null
-      })
-    }
+    this.inflightSessionPromise = req
+    req.finally(() => {
+      this.inflightSessionPromise = null
+    })
     return req
   }
 
   getCachedRole(): UserRole {
-    return readLocal<UserRole>(STORAGE_KEYS.ROLE, 'guest')
+    return this.hasCachedSession() ? 'owner' : 'guest'
   }
 
   saveUserRole(role: UserRole): void {
     writeLocal(STORAGE_KEYS.ROLE, role)
   }
 
-  getOwnerClaimCode(): string {
-    return readLocal<string>(STORAGE_KEYS.OWNER_CLAIM_CODE, '')
-  }
-
-  async claimOwnerByCode(code: string): Promise<{ ok: boolean; message?: string }> {
-    const clean = code.trim()
-    if (!clean) return { ok: false, message: '请输入主理人登录口令' }
-
+  async loginWithPassword(
+    username: string,
+    password: string,
+    deviceLabel?: string,
+  ): Promise<{
+    ok: boolean
+    message?: string
+    user?: AccountUser
+    authType?: 'session' | 'api_token'
+    apiTokens?: ApiTokenRecord[]
+    users?: AccountUser[]
+  }> {
+    const cleanUser = username.trim()
+    if (!cleanUser || !password) {
+      return { ok: false, message: '请输入账号和密码' }
+    }
     const res = await this.callKitchenSync({
-      action: 'claimOwner',
-      claimCode: clean,
+      action: 'login',
+      username: cleanUser,
+      password,
+      deviceLabel:
+        deviceLabel
+        || (typeof navigator !== 'undefined' ? navigator.userAgent.slice(0, 40) : 'Web'),
     })
-
     if (!res) {
-      return { ok: false, message: '网络异常，暂无法连接云端验证口令' }
+      return { ok: false, message: '网络异常，暂无法连接服务器验证账号' }
     }
-    if (!res.ok) {
-      return { ok: false, message: String(res.message || '主理人口令错误') }
+    if (!res.ok || typeof res.token !== 'string' || !res.user) {
+      return { ok: false, message: String(res.message || '账号或密码不正确') }
     }
+    const user = res.user as AccountUser
+    this.persistAuthSession(res.token, user, 'session')
+    this.hydrateSnapshotFromPayload(res)
+    return {
+      ok: true,
+      user,
+      authType: 'session',
+      apiTokens: Array.isArray(res.apiTokens) ? (res.apiTokens as ApiTokenRecord[]) : [],
+      users: Array.isArray(res.users) ? (res.users as AccountUser[]) : [],
+    }
+  }
 
-    writeLocal(STORAGE_KEYS.ROLE, 'owner')
-    if (typeof res.inviteToken === 'string' && res.inviteToken) {
-      writeLocal(STORAGE_KEYS.INVITE_TOKEN, res.inviteToken)
+  async loginWithToken(accessToken: string): Promise<{
+    ok: boolean
+    message?: string
+    user?: AccountUser
+    authType?: 'session' | 'api_token'
+    apiTokens?: ApiTokenRecord[]
+    users?: AccountUser[]
+  }> {
+    const cleanToken = accessToken.trim()
+    if (!cleanToken) {
+      return { ok: false, message: '请输入访问令牌' }
     }
-    if (typeof res.ownerClaimCode === 'string' && res.ownerClaimCode) {
-      writeLocal(STORAGE_KEYS.OWNER_CLAIM_CODE, res.ownerClaimCode)
+    const res = await this.callKitchenSync({
+      action: 'login',
+      accessToken: cleanToken,
+    })
+    if (!res) {
+      return { ok: false, message: '网络异常，暂无法连接服务器验证令牌' }
     }
-    if (Array.isArray(res.recipes)) {
-      writeLocal(
-        STORAGE_KEYS.RECIPES,
-        (res.recipes as Recipe[]).map(r => ensureRecipeCompat(r)),
-      )
+    if (!res.ok || typeof res.token !== 'string' || !res.user) {
+      return { ok: false, message: String(res.message || '访问令牌无效或已过期') }
     }
-    if (Array.isArray(res.tags)) {
-      writeLocal(STORAGE_KEYS.TAGS, res.tags)
+    const user = res.user as AccountUser
+    const authType = res.authType === 'api_token' ? 'api_token' : 'session'
+    this.persistAuthSession(res.token, user, authType)
+    this.hydrateSnapshotFromPayload(res)
+    return {
+      ok: true,
+      user,
+      authType,
+      apiTokens: Array.isArray(res.apiTokens) ? (res.apiTokens as ApiTokenRecord[]) : [],
+      users: Array.isArray(res.users) ? (res.users as AccountUser[]) : [],
     }
-    if (Array.isArray(res.events)) {
-      writeLocal(STORAGE_KEYS.EVENTS, res.events)
+  }
+
+  async logout(): Promise<void> {
+    if (this.getAuthToken()) {
+      await this.callKitchenSync({ action: 'logout' })
     }
-    if (typeof res.activeEventId === 'string') {
-      writeLocal(STORAGE_KEYS.ACTIVE_EVENT_ID, res.activeEventId)
-    }
-    if (Array.isArray(res.friendTaboos)) {
-      writeLocal(STORAGE_KEYS.TABOOS, res.friendTaboos)
-    }
+    this.clearAuthSession()
+  }
+
+  async changePassword(
+    currentPassword: string,
+    newPassword: string,
+  ): Promise<{ ok: boolean; message?: string }> {
+    if (!currentPassword) return { ok: false, message: '请输入当前密码' }
+    if (newPassword.trim().length < 4) return { ok: false, message: '新密码至少需要 4 位字符' }
+    const res = await this.callKitchenSync({
+      action: 'changePassword',
+      currentPassword,
+      newPassword: newPassword.trim(),
+    })
+    if (!res) return { ok: false, message: '服务器暂不可达，请稍后再试' }
+    if (!res.ok) return { ok: false, message: String(res.message || '修改密码失败') }
     return { ok: true }
   }
 
-  async updateOwnerPasscode(newPasscode: string): Promise<{ ok: boolean; message?: string }> {
-    const clean = newPasscode.trim()
-    if (clean.length < 4) return { ok: false, message: '登录口令至少需 4 位字符' }
-    const res = await this.callKitchenSync({
-      action: 'setOwnerPasscode',
-      newPasscode: clean,
-    })
-    if (!res) return { ok: false, message: '云端暂不可达，请稍后再试' }
-    if (!res.ok) return { ok: false, message: String(res.message || '修改口令失败') }
-    if (typeof res.ownerClaimCode === 'string') {
-      writeLocal(STORAGE_KEYS.OWNER_CLAIM_CODE, res.ownerClaimCode)
+  async listApiTokens(): Promise<ApiTokenRecord[]> {
+    const res = await this.callKitchenSync({ action: 'listApiTokens' })
+    if (res?.ok && Array.isArray(res.apiTokens)) {
+      return res.apiTokens as ApiTokenRecord[]
     }
-    return { ok: true }
+    return []
+  }
+
+  async createApiToken(
+    name: string,
+    expiresInDays = 0,
+  ): Promise<{
+    ok: boolean
+    message?: string
+    rawToken?: string
+    apiTokens?: ApiTokenRecord[]
+  }> {
+    const clean = name.trim()
+    if (!clean) return { ok: false, message: '请填写令牌用途名称' }
+    const res = await this.callKitchenSync({
+      action: 'createApiToken',
+      name: clean,
+      expiresInDays,
+    })
+    if (!res) return { ok: false, message: '服务器暂不可达，请稍后再试' }
+    if (!res.ok || typeof res.rawToken !== 'string') {
+      return { ok: false, message: String(res.message || '创建令牌失败') }
+    }
+    return {
+      ok: true,
+      rawToken: res.rawToken,
+      apiTokens: Array.isArray(res.apiTokens) ? (res.apiTokens as ApiTokenRecord[]) : undefined,
+    }
+  }
+
+  async revokeApiToken(
+    tokenId: string,
+  ): Promise<{ ok: boolean; message?: string; apiTokens?: ApiTokenRecord[] }> {
+    const res = await this.callKitchenSync({
+      action: 'revokeApiToken',
+      tokenId,
+    })
+    if (!res) return { ok: false, message: '服务器暂不可达，请稍后再试' }
+    if (!res.ok) return { ok: false, message: String(res.message || '吊销令牌失败') }
+    return {
+      ok: true,
+      apiTokens: Array.isArray(res.apiTokens) ? (res.apiTokens as ApiTokenRecord[]) : undefined,
+    }
+  }
+
+  async listUsers(): Promise<AccountUser[]> {
+    const res = await this.callKitchenSync({ action: 'listUsers' })
+    if (res?.ok && Array.isArray(res.users)) {
+      return res.users as AccountUser[]
+    }
+    return []
+  }
+
+  async createUser(
+    username: string,
+    password: string,
+  ): Promise<{ ok: boolean; message?: string; users?: AccountUser[] }> {
+    const res = await this.callKitchenSync({
+      action: 'createUser',
+      username: username.trim(),
+      password: password.trim(),
+    })
+    if (!res) return { ok: false, message: '服务器暂不可达，请稍后再试' }
+    if (!res.ok) return { ok: false, message: String(res.message || '创建账号失败') }
+    return {
+      ok: true,
+      users: Array.isArray(res.users) ? (res.users as AccountUser[]) : undefined,
+    }
+  }
+
+  async deleteUser(
+    userId: string,
+  ): Promise<{ ok: boolean; message?: string; users?: AccountUser[] }> {
+    const res = await this.callKitchenSync({
+      action: 'deleteUser',
+      userId,
+    })
+    if (!res) return { ok: false, message: '服务器暂不可达，请稍后再试' }
+    if (!res.ok) return { ok: false, message: String(res.message || '删除账号失败') }
+    return {
+      ok: true,
+      users: Array.isArray(res.users) ? (res.users as AccountUser[]) : undefined,
+    }
   }
 
   getInviteToken(): string {
@@ -341,56 +620,12 @@ class CloudKitchenRepository {
     quickFridgePicks: Record<StorageZone, string[]>
     aisleCategories: string[]
     ingredientZoneMap: Record<string, string>
+    apiTokens?: ApiTokenRecord[]
+    users?: AccountUser[]
   }> {
     const cloud = await this.callKitchenSync({ action: 'pullAll' })
     if (cloud?.ok && cloud.role !== 'guest') {
-      const role = (cloud.role as UserRole) || 'owner'
-      writeLocal(STORAGE_KEYS.ROLE, role)
-      if (typeof cloud.inviteToken === 'string' && cloud.inviteToken) {
-        writeLocal(STORAGE_KEYS.INVITE_TOKEN, cloud.inviteToken)
-      }
-      if (typeof cloud.ownerClaimCode === 'string' && cloud.ownerClaimCode) {
-        writeLocal(STORAGE_KEYS.OWNER_CLAIM_CODE, cloud.ownerClaimCode)
-      }
-      if (Array.isArray(cloud.pantryStaples)) {
-        writeLocal(STORAGE_KEYS.PANTRY_STAPLES, cloud.pantryStaples)
-      }
-      if (Array.isArray(cloud.quickMiscItems)) {
-        writeLocal(STORAGE_KEYS.QUICK_MISC, cloud.quickMiscItems)
-      }
-      if (
-        cloud.quickFridgePicks
-        && typeof cloud.quickFridgePicks === 'object'
-        && !Array.isArray(cloud.quickFridgePicks)
-      ) {
-        writeLocal(STORAGE_KEYS.QUICK_FRIDGE, cloud.quickFridgePicks)
-      }
-      if (Array.isArray(cloud.aisleCategories) && cloud.aisleCategories.length > 0) {
-        writeLocal(STORAGE_KEYS.AISLES, cloud.aisleCategories)
-      }
-      if (
-        cloud.ingredientZoneMap
-        && typeof cloud.ingredientZoneMap === 'object'
-        && !Array.isArray(cloud.ingredientZoneMap)
-      ) {
-        writeLocal(STORAGE_KEYS.INGREDIENT_ZONES, cloud.ingredientZoneMap)
-      }
-      if (Array.isArray(cloud.tags)) {
-        writeLocal(STORAGE_KEYS.TAGS, cloud.tags)
-      }
-      if (Array.isArray(cloud.friendTaboos)) {
-        writeLocal(STORAGE_KEYS.TABOOS, cloud.friendTaboos)
-      }
-      if (Array.isArray(cloud.events)) {
-        writeLocal(STORAGE_KEYS.EVENTS, cloud.events)
-      }
-      if (typeof cloud.activeEventId === 'string') {
-        writeLocal(STORAGE_KEYS.ACTIVE_EVENT_ID, cloud.activeEventId)
-      }
-      if (Array.isArray(cloud.recipes)) {
-        const normalized = (cloud.recipes as Recipe[]).map(r => ensureRecipeCompat(r))
-        writeLocal(STORAGE_KEYS.RECIPES, normalized)
-      }
+      this.hydrateSnapshotFromPayload(cloud)
     }
 
     const storedTags = readLocal<string[] | null>(STORAGE_KEYS.TAGS, null)
@@ -408,7 +643,7 @@ class CloudKitchenRepository {
 
     return {
       ok: Boolean(cloud?.ok),
-      role: readLocal<UserRole>(STORAGE_KEYS.ROLE, 'guest'),
+      role: this.getCachedRole(),
       recipes: readLocal<Recipe[]>(STORAGE_KEYS.RECIPES, []).map(r => ensureRecipeCompat(r)),
       tags,
       events: readLocal<MealEvent[]>(STORAGE_KEYS.EVENTS, []),
@@ -419,6 +654,8 @@ class CloudKitchenRepository {
       quickFridgePicks,
       aisleCategories: readLocal<string[]>(STORAGE_KEYS.AISLES, [...AISLE_ORDER]),
       ingredientZoneMap: readLocal<Record<string, string>>(STORAGE_KEYS.INGREDIENT_ZONES, {}),
+      apiTokens: Array.isArray(cloud?.apiTokens) ? (cloud!.apiTokens as ApiTokenRecord[]) : undefined,
+      users: Array.isArray(cloud?.users) ? (cloud!.users as AccountUser[]) : undefined,
     }
   }
 
@@ -431,14 +668,14 @@ class CloudKitchenRepository {
       list.unshift(recipe)
     }
     writeLocal(STORAGE_KEYS.RECIPES, list)
-    if (this.getCachedRole() === 'owner') {
+    if (this.hasCachedSession()) {
       await this.callKitchenSync({ action: 'upsertRecipe', recipe })
     }
   }
 
   async saveAllRecipes(recipes: Recipe[]): Promise<void> {
     writeLocal(STORAGE_KEYS.RECIPES, recipes)
-    if (this.getCachedRole() !== 'owner') return
+    if (!this.hasCachedSession()) return
     const CHUNK = 20
     if (recipes.length <= CHUNK) {
       await this.callKitchenSync({ action: 'pushRecipes', mode: 'replace', recipes })
@@ -457,14 +694,14 @@ class CloudKitchenRepository {
   async deleteRecipe(recipeId: string): Promise<void> {
     const list = readLocal<Recipe[]>(STORAGE_KEYS.RECIPES, []).filter(r => r.id !== recipeId)
     writeLocal(STORAGE_KEYS.RECIPES, list)
-    if (this.getCachedRole() === 'owner') {
+    if (this.hasCachedSession()) {
       await this.callKitchenSync({ action: 'deleteRecipe', recipeId })
     }
   }
 
   async saveTags(tags: string[]): Promise<void> {
     writeLocal(STORAGE_KEYS.TAGS, tags)
-    if (this.getCachedRole() === 'owner') {
+    if (this.hasCachedSession()) {
       await this.callKitchenSync({ action: 'pushSpaceMeta', tags })
     }
   }
@@ -474,7 +711,7 @@ class CloudKitchenRepository {
     if (activeEventId !== undefined) {
       writeLocal(STORAGE_KEYS.ACTIVE_EVENT_ID, activeEventId)
     }
-    if (this.getCachedRole() === 'owner') {
+    if (this.hasCachedSession()) {
       await this.callKitchenSync({
         action: 'pushEvents',
         events,
@@ -485,49 +722,49 @@ class CloudKitchenRepository {
 
   async saveActiveEventId(activeEventId: string): Promise<void> {
     writeLocal(STORAGE_KEYS.ACTIVE_EVENT_ID, activeEventId)
-    if (this.getCachedRole() === 'owner') {
+    if (this.hasCachedSession()) {
       await this.callKitchenSync({ action: 'pushEvents', activeEventId })
     }
   }
 
   async saveFriendTaboos(friendTaboos: string[]): Promise<void> {
     writeLocal(STORAGE_KEYS.TABOOS, friendTaboos)
-    if (this.getCachedRole() !== 'guest') {
+    if (this.hasCachedSession()) {
       await this.callKitchenSync({ action: 'pushSpaceMeta', friendTaboos })
     }
   }
 
   async savePantryStaples(pantryStaples: string[]): Promise<void> {
     writeLocal(STORAGE_KEYS.PANTRY_STAPLES, pantryStaples)
-    if (this.getCachedRole() === 'owner') {
+    if (this.hasCachedSession()) {
       await this.callKitchenSync({ action: 'pushSpaceMeta', pantryStaples })
     }
   }
 
   async saveQuickMiscItems(quickMiscItems: string[]): Promise<void> {
     writeLocal(STORAGE_KEYS.QUICK_MISC, quickMiscItems)
-    if (this.getCachedRole() === 'owner') {
+    if (this.hasCachedSession()) {
       await this.callKitchenSync({ action: 'pushSpaceMeta', quickMiscItems })
     }
   }
 
   async saveQuickFridgePicks(quickFridgePicks: Record<StorageZone, string[]>): Promise<void> {
     writeLocal(STORAGE_KEYS.QUICK_FRIDGE, quickFridgePicks)
-    if (this.getCachedRole() === 'owner') {
+    if (this.hasCachedSession()) {
       await this.callKitchenSync({ action: 'pushSpaceMeta', quickFridgePicks })
     }
   }
 
   async saveAisleCategories(aisleCategories: string[]): Promise<void> {
     writeLocal(STORAGE_KEYS.AISLES, aisleCategories)
-    if (this.getCachedRole() === 'owner') {
+    if (this.hasCachedSession()) {
       await this.callKitchenSync({ action: 'pushSpaceMeta', aisleCategories })
     }
   }
 
   async saveIngredientZoneMap(ingredientZoneMap: Record<string, string>): Promise<void> {
     writeLocal(STORAGE_KEYS.INGREDIENT_ZONES, ingredientZoneMap)
-    if (this.getCachedRole() === 'owner') {
+    if (this.hasCachedSession()) {
       await this.callKitchenSync({ action: 'pushSpaceMeta', ingredientZoneMap })
     }
   }
@@ -572,25 +809,16 @@ class CloudKitchenRepository {
     if (!res.ok) {
       return { ok: false, message: String(res.message || '该聚餐邀约链接已失效') }
     }
-    const role = (res.role as UserRole) || 'friend'
-    writeLocal(STORAGE_KEYS.ROLE, role)
-    if (typeof res.inviteToken === 'string' && res.inviteToken) {
-      writeLocal(STORAGE_KEYS.INVITE_TOKEN, res.inviteToken)
-    }
     const recipes = Array.isArray(res.recipes)
       ? (res.recipes as Recipe[]).map(r => ensureRecipeCompat(r))
       : []
     const tags = Array.isArray(res.tags) ? (res.tags as string[]) : []
     const events = Array.isArray(res.events) ? (res.events as MealEvent[]) : []
     const friendTaboos = Array.isArray(res.friendTaboos) ? (res.friendTaboos as string[]) : []
-    if (recipes.length > 0) writeLocal(STORAGE_KEYS.RECIPES, recipes)
-    if (tags.length > 0) writeLocal(STORAGE_KEYS.TAGS, tags)
-    if (events.length > 0) writeLocal(STORAGE_KEYS.EVENTS, events)
-    writeLocal(STORAGE_KEYS.TABOOS, friendTaboos)
 
     return {
       ok: true,
-      role,
+      role: (res.role as UserRole) || 'friend',
       inviteToken: typeof res.inviteToken === 'string' ? res.inviteToken : inviteToken,
       event: (res.event as MealEvent | null) || null,
       events,

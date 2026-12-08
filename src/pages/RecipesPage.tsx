@@ -4,7 +4,6 @@ import {
   Check,
   ChefHat,
   Dices,
-  KeyRound,
   Plus,
   RefreshCw,
   Search,
@@ -16,15 +15,12 @@ import AppShell from '@/components/AppShell'
 import { BowlGlyphs } from '@/components/Bowls'
 import ModalDialog from '@/components/ModalDialog'
 import { countPrepBowls } from '@/core/parser'
-import { useAuthStore } from '@/stores/authStore'
 import { useKitchenStore } from '@/stores/kitchenStore'
 import { useRecipeStore } from '@/stores/recipeStore'
 import { toast } from '@/stores/toastStore'
 
 export default function RecipesPage() {
   const navigate = useNavigate()
-  const role = useAuthStore(s => s.role)
-  const claimOwner = useAuthStore(s => s.claimOwner)
 
   const recipes = useRecipeStore(s => s.recipes)
   const statusFilter = useRecipeStore(s => s.statusFilter)
@@ -45,10 +41,6 @@ export default function RecipesPage() {
   const refreshFromCloud = useKitchenStore(s => s.refreshFromCloud)
   const activeEvent = useKitchenStore(s => s.getActiveEvent())
   const toggleDishInActiveEvent = useKitchenStore(s => s.toggleDishInActiveEvent)
-
-  const [loginOpen, setLoginOpen] = useState(false)
-  const [passcode, setPasscode] = useState('')
-  const [loggingIn, setLoggingIn] = useState(false)
 
   const [randomDishId, setRandomDishId] = useState<string | null>(null)
 
@@ -75,27 +67,6 @@ export default function RecipesPage() {
     }
     const picked = pool[Math.floor(Math.random() * pool.length)]
     setRandomDishId(picked.id)
-  }
-
-  const handleOwnerLogin = async () => {
-    if (!passcode.trim()) {
-      toast('请输入主理人口令', 'error')
-      return
-    }
-    setLoggingIn(true)
-    try {
-      const res = await claimOwner(passcode)
-      if (!res.ok) {
-        toast(res.message || '口令错误', 'error')
-        return
-      }
-      await refreshFromCloud()
-      setLoginOpen(false)
-      setPasscode('')
-      toast('已绑定主理人厨房并同步云端菜谱', 'success')
-    } finally {
-      setLoggingIn(false)
-    }
   }
 
   const handleQuickOrder = async (recipeId: string, title: string) => {
@@ -137,17 +108,10 @@ export default function RecipesPage() {
           >
             <RefreshCw className={`w-5 h-5 ${syncing ? 'animate-spin text-rim' : ''}`} aria-hidden="true" />
           </button>
-          {role === 'owner' ? (
-            <button type="button" onClick={() => navigate('/recipes/new')} className="btn btn-primary ml-1.5">
-              <Plus className="w-4 h-4" aria-hidden="true" />
-              <span>新建</span>
-            </button>
-          ) : (
-            <button type="button" onClick={() => setLoginOpen(true)} className="btn btn-primary ml-1.5">
-              <KeyRound className="w-4 h-4" aria-hidden="true" />
-              <span>主理人登录</span>
-            </button>
-          )}
+          <button type="button" onClick={() => navigate('/recipes/new')} className="btn btn-primary ml-1.5">
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            <span>新建</span>
+          </button>
         </div>
       </header>
 
@@ -209,16 +173,14 @@ export default function RecipesPage() {
               {tag}
             </button>
           ))}
-          {role === 'owner' && (
-            <button
-              type="button"
-              onClick={() => navigate('/tags')}
-              className="chip !border-dashed !bg-transparent text-ink-muted"
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
-              管理分类
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => navigate('/tags')}
+            className="chip !border-dashed !bg-transparent text-ink-muted"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+            管理分类
+          </button>
         </div>
       </div>
 
@@ -249,24 +211,6 @@ export default function RecipesPage() {
           </button>
         </div>
       </div>
-
-      {/* Locked kitchen welcome */}
-      {role !== 'owner' && recipes.length === 0 && (
-        <section className="mb-4 px-5 py-6 rounded-2xl bg-rim text-white">
-          <h2 className="font-display text-2xl m-0">菜本还锁着</h2>
-          <p className="text-sm text-white/80 mt-1.5 mb-4 max-w-[34em]">
-            输入主理人口令，同步云端的私房菜谱和分类。这台设备会记住登录状态。
-          </p>
-          <button
-            type="button"
-            onClick={() => setLoginOpen(true)}
-            className="btn bg-white text-rim hover:bg-rim-tint"
-          >
-            <KeyRound className="w-4 h-4" aria-hidden="true" />
-            输入口令
-          </button>
-        </section>
-      )}
 
       <section className="recipes-grid-container" aria-label="菜谱">
         {visibleRecipes.length === 0 ? (
@@ -300,7 +244,7 @@ export default function RecipesPage() {
             {visibleRecipes.map((r) => {
               const bowls = countPrepBowls(r.ingredientBowls || [])
               const isOrdered = orderedSet.has(r.id)
-              const canOrder = !r.isDraft && role === 'owner'
+              const canOrder = !r.isDraft
               return (
                 <article
                   key={r.id}
@@ -372,38 +316,6 @@ export default function RecipesPage() {
           </div>
         )}
       </section>
-
-      {/* Owner login modal */}
-      <ModalDialog
-        open={loginOpen}
-        title="主理人登录"
-        onClose={() => setLoginOpen(false)}
-        maxWidthClass="max-w-sm"
-      >
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            void handleOwnerLogin()
-          }}
-          className="flex flex-col gap-4"
-        >
-          <p className="text-sm text-ink-muted m-0">
-            口令验证通过后，这台设备会同步云端的菜谱和饭局，之后不用再输。
-          </p>
-          <input
-            type="password"
-            value={passcode}
-            onChange={e => setPasscode(e.target.value)}
-            placeholder="主理人登录口令"
-            autoFocus
-            aria-label="主理人登录口令"
-            className="field"
-          />
-          <button type="submit" disabled={loggingIn} className="btn btn-primary w-full">
-            {loggingIn ? '正在验证…' : '验证并同步'}
-          </button>
-        </form>
-      </ModalDialog>
 
       {/* Random dish modal */}
       <ModalDialog

@@ -1,9 +1,31 @@
 services:
+  liwa-kitchen-api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.api
+    container_name: liwa-kitchen-api
+    restart: unless-stopped
+    environment:
+      PORT: "3001"
+      DATA_FILE: /data/kitchen-state.json
+    volumes:
+      - ../data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3001/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
   liwa-kitchen:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
+      args:
+        VITE_CLOUDBASE_HTTP_URL: ${VITE_CLOUDBASE_HTTP_URL:-/api/kitchen-sync}
     container_name: liwa-kitchen-web
     restart: unless-stopped
+    depends_on:
+      liwa-kitchen-api:
+        condition: service_healthy
     ports:
-      - "8080:80"
+      - "${LIWA_WEB_PORT:-18088}:80"
