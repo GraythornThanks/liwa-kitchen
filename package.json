@@ -1,6 +1,6 @@
 {
   "name": "liwa-kitchen",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "李娃厨房 —— 私房菜本与好友聚餐点菜助手 (React + Vite PWA + Capacitor Android)",
@@ -14,7 +14,9 @@
     "test:e2e": "playwright test",
     "test:all": "vitest run && tsc --noEmit && playwright test",
     "cap:sync": "pnpm build && npx cap sync android",
-    "android:apk": "pnpm cap:sync && cd android && ./gradlew assembleDebug"
+    "android:apk": "pnpm cap:sync && cd android && ./gradlew assembleDebug",
+    "version:bump": "node scripts/bump-version.mjs",
+    "release:meta": "node scripts/build-release-meta.mjs"
   },
   "dependencies": {
     "@capacitor-community/keep-awake": "^7.0.0",

@@ -1,5 +1,7 @@
 node_modules/
 dist/
+dist-release/
+data/
 .env
 .env.local
 .env.*.local

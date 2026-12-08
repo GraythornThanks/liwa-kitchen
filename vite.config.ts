@@ -1,10 +1,25 @@
+import fs from 'node:fs'
 import { resolve } from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
+const pkgJson = JSON.parse(fs.readFileSync(resolve(__dirname, 'package.json'), 'utf8')) as {
+  version?: string
+}
+const gradleText = fs.existsSync(resolve(__dirname, 'android/app/build.gradle'))
+  ? fs.readFileSync(resolve(__dirname, 'android/app/build.gradle'), 'utf8')
+  : ''
+const gradleCodeMatch = gradleText.match(/versionCode\s+(\d+)/)
+const APP_VERSION = pkgJson.version || '1.0.0'
+const APP_VERSION_CODE = gradleCodeMatch ? Number(gradleCodeMatch[1]) : 1
+
 export default defineConfig({
+  define: {
+    __APP_VERSION__: JSON.stringify(APP_VERSION),
+    __APP_VERSION_CODE__: JSON.stringify(APP_VERSION_CODE),
+  },
   plugins: [
     react(),
     tailwindcss(),
@@ -41,7 +56,7 @@ export default defineConfig({
         // Display-font slices load on demand by unicode-range; cache them as they are used
         globIgnores: ['**/zcool-*'],
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api\//],
+        navigateFallbackDenylist: [/^\/api\//, /^\/downloads\//],
         runtimeCaching: [
           {
             urlPattern: /\/assets\/zcool-.*\.woff2?$/i,
