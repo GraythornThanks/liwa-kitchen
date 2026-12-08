@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Calendar, ChevronLeft, ChevronRight } from 'lucide-react'
+import { formatMealDate } from '@/core/formatDate'
 import ModalDialog from './ModalDialog'
 
 interface MealDatePickerProps {
@@ -78,13 +79,13 @@ export default function MealDatePicker({ value, onChange }: MealDatePickerProps)
           setViewMonth(cur.getMonth())
           setOpen(true)
         }}
-        className="date-trigger inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-surface-subtle border border-border-warm text-sm font-medium text-ink hover:border-hearth/50 cursor-pointer tabular-nums"
+        className="date-trigger inline-flex items-center gap-2 px-3.5 h-11 rounded-full bg-surface border-[1.5px] border-line text-[0.9375rem] font-semibold text-ink hover:border-rim cursor-pointer tabular-nums"
       >
-        <Calendar className="w-4 h-4 text-hearth shrink-0" aria-hidden="true" />
-        <span>{value || todayIso}</span>
+        <Calendar className="w-4 h-4 text-rim shrink-0" aria-hidden="true" />
+        <span>{formatMealDate(value || todayIso)}</span>
       </button>
 
-      <ModalDialog open={open} title="选择饭局日期" onClose={() => setOpen(false)} maxWidthClass="max-w-sm">
+      <ModalDialog open={open} title="哪天吃" onClose={() => setOpen(false)} maxWidthClass="max-w-sm">
         <div className="flex flex-col gap-3">
           <div className="flex items-center gap-2">
             {presets.map(p => (
@@ -92,11 +93,8 @@ export default function MealDatePicker({ value, onChange }: MealDatePickerProps)
                 key={p.label}
                 type="button"
                 onClick={() => pick(p.iso)}
-                className={`flex-1 py-1.5 rounded-xl text-sm font-semibold border cursor-pointer ${
-                  value === p.iso
-                    ? 'bg-hearth text-white border-hearth'
-                    : 'bg-surface-subtle text-ink border-border-warm hover:border-hearth/40'
-                }`}
+                aria-pressed={value === p.iso}
+                className="chip flex-1 justify-center"
               >
                 {p.label}
               </button>
@@ -108,18 +106,18 @@ export default function MealDatePicker({ value, onChange }: MealDatePickerProps)
               type="button"
               onClick={() => shiftMonth(-1)}
               aria-label="上个月"
-              className="w-9 h-9 rounded-xl bg-surface-subtle flex items-center justify-center text-ink cursor-pointer"
+              className="icon-btn"
             >
               <ChevronLeft className="w-4 h-4" aria-hidden="true" />
             </button>
-            <span className="text-sm font-bold text-ink tabular-nums">
+            <span className="font-display text-xl text-ink tabular-nums" aria-live="polite">
               {viewYear} 年 {viewMonth + 1} 月
             </span>
             <button
               type="button"
               onClick={() => shiftMonth(1)}
               aria-label="下个月"
-              className="w-9 h-9 rounded-xl bg-surface-subtle flex items-center justify-center text-ink cursor-pointer"
+              className="icon-btn"
             >
               <ChevronRight className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -140,11 +138,13 @@ export default function MealDatePicker({ value, onChange }: MealDatePickerProps)
                   key={cell.iso}
                   type="button"
                   onClick={() => pick(cell.iso!)}
-                  className={`h-9 rounded-xl text-sm tabular-nums font-medium flex items-center justify-center cursor-pointer transition-colors ${
+                  aria-pressed={value === cell.iso}
+                  aria-current={cell.iso === todayIso ? 'date' : undefined}
+                  className={`h-10 rounded-full text-sm tabular-nums font-medium flex items-center justify-center cursor-pointer transition-colors ${
                     value === cell.iso
-                      ? 'bg-hearth text-white font-bold'
+                      ? 'bg-rim text-white font-bold'
                       : cell.iso === todayIso
-                        ? 'bg-hearth-tint text-hearth font-bold border border-hearth/30'
+                        ? 'text-rim font-bold ring-[1.5px] ring-inset ring-rim/40'
                         : 'text-ink hover:bg-surface-subtle'
                   }`}
                 >

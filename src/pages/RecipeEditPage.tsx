@@ -33,7 +33,6 @@ import {
 } from 'lucide-react'
 import { deviceAdapter } from '@/adapters/device'
 import AppShell from '@/components/AppShell'
-import StepHeatBadge from '@/components/StepHeatBadge'
 import { deriveIngredientsFromBowls, extractTimerSeconds, parseRecipeText } from '@/core/parser'
 import { useRecipeStore } from '@/stores/recipeStore'
 import { toast } from '@/stores/toastStore'
@@ -91,15 +90,20 @@ function formatTimerHint(sec: number | ''): string {
   return `${s}秒`
 }
 
+const quietAddPill =
+  'btn btn-sm bg-transparent border-dashed border-line text-ink-muted hover:border-rim hover:text-rim'
+
 function SortableBatchCard({
   batch,
   index,
+  bowlNo,
   canDrag,
   onChange,
   onRemove,
 }: {
   batch: BatchDraft
   index: number
+  bowlNo: number
   canDrag: boolean
   onChange: (next: BatchDraft) => void
   onRemove: () => void
@@ -114,138 +118,165 @@ function SortableBatchCard({
     opacity: isDragging ? 0.9 : 1,
   }
 
-  return (
-    <div
-      ref={setNodeRef}
-      style={style}
-      className="batch-drag-item bg-surface rounded-2xl p-4 border border-border-warm shadow-xs"
+  const isShelf = batch.name.trim() === '调料'
+  const groupLabel = batch.name.trim() || `碗 ${bowlNo}`
+
+  const updateItem = (iIdx: number, text: string) => {
+    const nextItems = batch.items.map((it, idx) => (idx === iIdx ? { ...it, text } : it))
+    onChange({ ...batch, items: nextItems })
+  }
+
+  const removeItem = (iIdx: number) => {
+    if (batch.items.length <= 1) {
+      onChange({ ...batch, items: [{ uid: uid('item'), text: '' }] })
+    } else {
+      onChange({ ...batch, items: batch.items.filter((_, idx) => idx !== iIdx) })
+    }
+  }
+
+  const addItem = () =>
+    onChange({ ...batch, items: [...batch.items, { uid: uid('item'), text: '' }] })
+
+  const dragHandle = canDrag ? (
+    <button
+      type="button"
+      {...attributes}
+      {...listeners}
+      aria-label={`拖动「${groupLabel}」调整顺序`}
+      className="icon-btn shrink-0 cursor-grab active:cursor-grabbing touch-none"
     >
-      <div className="flex items-center gap-2 mb-3">
-        {canDrag && (
-          <button
-            type="button"
-            {...attributes}
-            {...listeners}
-            aria-label="拖动调整顺序"
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-ink-muted hover:bg-surface-subtle cursor-grab active:cursor-grabbing shrink-0 touch-none"
-          >
-            <GripVertical className="w-4 h-4" aria-hidden="true" />
-          </button>
-        )}
+      <GripVertical className="w-4 h-4" aria-hidden="true" />
+    </button>
+  ) : null
 
-        <span className="px-2.5 py-1 rounded-lg bg-hearth-tint text-hearth text-xs font-bold tabular-nums shrink-0">
-          #{index + 1}
-        </span>
+  const nameInput = (
+    <input
+      type="text"
+      value={batch.name}
+      onChange={e => onChange({ ...batch, name: e.target.value })}
+      placeholder={`碗 ${bowlNo}`}
+      aria-label={`第 ${index + 1} 组用料的名字`}
+      className="flex-1 min-w-0 bg-transparent focus:outline-none"
+    />
+  )
 
-        <div
-          className={`flex-1 min-w-0 rounded-xl pl-3 pr-1 border h-10 flex items-center gap-1 ${
-            batch.showPresets
-              ? 'bg-surface border-hearth'
-              : 'bg-surface-subtle border-border-warm'
-          }`}
-        >
-          <input
-            type="text"
-            value={batch.name}
-            onChange={e => onChange({ ...batch, name: e.target.value })}
-            placeholder="分组名（选填）"
-            className="flex-1 min-w-0 bg-transparent text-sm text-ink focus:outline-none"
-          />
-          <button
-            type="button"
-            onClick={() => onChange({ ...batch, showPresets: !batch.showPresets })}
-            aria-label="展开常用分组名"
-            className="batch-preset-toggle w-8 h-8 rounded-lg flex items-center justify-center text-ink-muted hover:text-hearth shrink-0 cursor-pointer"
-          >
-            {batch.showPresets ? (
-              <ChevronUp className="w-4 h-4 text-hearth" aria-hidden="true" />
-            ) : (
-              <ChevronDown className="w-4 h-4" aria-hidden="true" />
-            )}
-          </button>
-        </div>
-
-        <button
-          type="button"
-          onClick={onRemove}
-          aria-label="删除该组用料"
-          className="w-9 h-9 rounded-xl bg-red-50 text-red-600 flex items-center justify-center shrink-0 cursor-pointer"
-        >
-          <Trash2 className="w-4 h-4" aria-hidden="true" />
-        </button>
-      </div>
-
-      {batch.showPresets && (
-        <div className="flex flex-wrap gap-1.5 mb-3">
-          {BATCH_NAME_PRESETS.map(preset => (
-            <button
-              key={preset}
-              type="button"
-              onClick={() =>
-                onChange({
-                  ...batch,
-                  name: batch.name === preset ? '' : preset,
-                  showPresets: false,
-                })
-              }
-              className={`px-3 py-1 rounded-full text-xs font-semibold cursor-pointer ${
-                batch.name === preset
-                  ? 'bg-hearth text-white'
-                  : 'bg-surface-subtle text-ink border border-border-warm'
-              }`}
-            >
-              {preset}
-            </button>
-          ))}
-        </div>
+  const presetToggle = (
+    <button
+      type="button"
+      onClick={() => onChange({ ...batch, showPresets: !batch.showPresets })}
+      aria-label="选常用名字"
+      aria-expanded={batch.showPresets}
+      className="batch-preset-toggle icon-btn shrink-0"
+    >
+      {batch.showPresets ? (
+        <ChevronUp className="w-5 h-5" aria-hidden="true" />
+      ) : (
+        <ChevronDown className="w-5 h-5" aria-hidden="true" />
       )}
+    </button>
+  )
 
-      <div className="flex flex-col gap-2">
-        {batch.items.map((item, iIdx) => (
-          <div key={item.uid} className="flex items-center gap-2">
-            <input
-              type="text"
-              value={item.text}
-              onChange={(e) => {
-                const nextItems = batch.items.map((it, idx) =>
-                  idx === iIdx ? { ...it, text: e.target.value } : it,
-                )
-                onChange({ ...batch, items: nextItems })
-              }}
-              placeholder="用料"
-              className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-surface-subtle border border-border-warm text-sm text-ink focus:outline-none focus:bg-surface focus:border-hearth"
-            />
-            <button
-              type="button"
-              onClick={() => {
-                if (batch.items.length <= 1) {
-                  onChange({ ...batch, items: [{ uid: uid('item'), text: '' }] })
-                } else {
-                  onChange({
-                    ...batch,
-                    items: batch.items.filter((_, idx) => idx !== iIdx),
-                  })
-                }
-              }}
-              aria-label="删除该项用料"
-              className="w-8 h-8 rounded-lg bg-surface-subtle text-ink-muted flex items-center justify-center hover:text-red-600 shrink-0 cursor-pointer"
-            >
-              <X className="w-4 h-4" aria-hidden="true" />
-            </button>
-          </div>
-        ))}
+  const removeButton = (
+    <button
+      type="button"
+      onClick={onRemove}
+      aria-label={`删除「${groupLabel}」这组用料`}
+      className="icon-btn shrink-0"
+    >
+      <Trash2 className="w-4 h-4" aria-hidden="true" />
+    </button>
+  )
 
+  const presets = batch.showPresets && (
+    <div className="flex flex-wrap gap-1.5 pb-3 mb-3 border-b border-line">
+      {BATCH_NAME_PRESETS.map(preset => (
         <button
+          key={preset}
           type="button"
+          aria-pressed={batch.name === preset}
           onClick={() =>
             onChange({
               ...batch,
-              items: [...batch.items, { uid: uid('item'), text: '' }],
+              name: batch.name === preset ? '' : preset,
+              showPresets: false,
             })
           }
-          className="w-full py-2 rounded-xl border border-dashed border-border-warm text-xs font-semibold text-ink-muted hover:text-hearth hover:border-hearth/40 flex items-center justify-center gap-1 cursor-pointer"
+          className={`chip ${
+            preset === '调料'
+              ? 'text-amber-shelf aria-pressed:bg-amber-shelf aria-pressed:border-amber-shelf aria-pressed:text-white'
+              : ''
+          }`}
         >
-          <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+          {preset}
+        </button>
+      ))}
+    </div>
+  )
+
+  const itemRows = (
+    <div className="flex flex-col gap-2">
+      {batch.items.map((item, iIdx) => (
+        <div key={item.uid} className="flex items-center gap-1">
+          <input
+            type="text"
+            value={item.text}
+            onChange={e => updateItem(iIdx, e.target.value)}
+            placeholder="用料"
+            aria-label={`${groupLabel}：第 ${iIdx + 1} 样`}
+            className={`field flex-1 min-w-0 ${
+              isShelf ? '!bg-amber-tint/60 !border-amber-shelf/25 focus:!border-amber-shelf' : ''
+            }`}
+          />
+          <button
+            type="button"
+            onClick={() => removeItem(iIdx)}
+            aria-label={`删除这样${isShelf ? '调料' : '用料'}`}
+            className="icon-btn shrink-0 text-ink-muted hover:!text-chili"
+          >
+            <X className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
+      ))}
+    </div>
+  )
+
+  if (isShelf) {
+    return (
+      <div ref={setNodeRef} style={style} className="batch-drag-item relative">
+        <div className="flex items-center gap-0.5 text-ink-muted -mx-2">
+          {dragHandle}
+          <div className="flex-1 min-w-0 flex items-center font-display text-xl text-amber-shelf pl-1">
+            {nameInput}
+          </div>
+          <span className="hidden sm:inline text-xs text-ink-muted mr-1">直接从柜子里拿，不装碗</span>
+          <span className="text-ink-muted">{presetToggle}</span>
+          <span className="text-ink-muted [&_.icon-btn:hover]:!text-chili">{removeButton}</span>
+        </div>
+        <div className="pt-2 pb-3 border-b-[3px] border-amber-shelf">
+          {presets}
+          {itemRows}
+          <button type="button" onClick={addItem} className={`${quietAddPill} mt-2.5`}>
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            <span>添加调料</span>
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div ref={setNodeRef} style={style} className="batch-drag-item relative">
+      <div className="bowl-rim !justify-start !gap-0 !px-1 !py-0 min-h-12 !text-lg [&_.icon-btn]:text-white [&_.icon-btn:hover]:bg-white/15 [&_.icon-btn:hover]:text-white [&_input::placeholder]:text-white/60">
+        {dragHandle}
+        <div className={`flex-1 min-w-0 flex items-center ${canDrag ? '' : 'pl-3'}`}>{nameInput}</div>
+        {presetToggle}
+        {removeButton}
+      </div>
+      <div className="mx-1.5 -mt-1.5 px-3 pt-4 pb-6 bg-surface border-[1.5px] border-t-0 border-line rounded-b-[2rem]">
+        {presets}
+        {itemRows}
+        <button type="button" onClick={addItem} className={`${quietAddPill} mt-2.5`}>
+          <Plus className="w-4 h-4" aria-hidden="true" />
           <span>添加食材</span>
         </button>
       </div>
@@ -282,40 +313,68 @@ function SortableStepCard({
     onChange({ ...step, timerSeconds: next > 0 ? next : '' })
   }
 
+  const timerHint = formatTimerHint(step.timerSeconds)
+
   return (
-    <div
+    <li
       ref={setNodeRef}
       style={style}
-      className="step-drag-item bg-surface rounded-2xl p-4 border border-border-warm shadow-xs"
+      className={`step-drag-item grid grid-cols-[2.5rem_1fr] gap-x-2.5 py-4 border-b border-line last:border-b-0 ${
+        isDragging ? 'bg-canvas' : ''
+      }`}
     >
-      <div className="flex items-center justify-between gap-2 mb-3">
-        <div className="flex items-center gap-2">
-          {canDrag && (
-            <button
-              type="button"
-              {...attributes}
-              {...listeners}
-              aria-label="拖动调整步骤顺序"
-              className="w-8 h-8 rounded-lg flex items-center justify-center text-ink-muted hover:bg-surface-subtle cursor-grab active:cursor-grabbing touch-none"
-            >
-              <GripVertical className="w-4 h-4" aria-hidden="true" />
-            </button>
-          )}
-          <span className="w-7 h-7 rounded-full bg-hearth text-white text-xs font-bold tabular-nums flex items-center justify-center">
-            {index + 1}
-          </span>
+      <div className="flex flex-col items-center">
+        <span
+          aria-hidden="true"
+          className="font-display text-[2rem] leading-none text-rim tabular-nums pt-2"
+        >
+          {index + 1}
+        </span>
+        {canDrag && (
+          <button
+            type="button"
+            {...attributes}
+            {...listeners}
+            aria-label={`拖动第 ${index + 1} 步调整顺序`}
+            className="icon-btn mt-1 text-ink-muted cursor-grab active:cursor-grabbing touch-none"
+          >
+            <GripVertical className="w-4 h-4" aria-hidden="true" />
+          </button>
+        )}
+      </div>
 
+      <div className="min-w-0">
+        <textarea
+          value={step.text}
+          onChange={e => onChange({ ...step, text: e.target.value })}
+          onBlur={() => {
+            if (step.timerSeconds !== '') return
+            const detected = extractTimerSeconds(step.text)
+            if (detected) {
+              onChange({ ...step, timerSeconds: detected, showTimerOptions: true })
+            }
+          }}
+          rows={3}
+          placeholder={`第 ${index + 1} 步做法`}
+          aria-label={`第 ${index + 1} 步做法`}
+          className="field leading-relaxed resize-y"
+        />
+
+        <div className="flex items-center gap-2 mt-2">
           <button
             type="button"
             onClick={() => onChange({ ...step, showHeatOptions: !step.showHeatOptions })}
             aria-label="标注火候"
-            className={`step-heat-toggle inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold border cursor-pointer ${
-              step.heat || step.showHeatOptions
-                ? 'bg-hearth-tint text-hearth border-hearth/30'
-                : 'bg-surface-subtle text-ink-muted border-border-warm'
+            aria-expanded={step.showHeatOptions}
+            className={`step-heat-toggle chip ${
+              step.heat
+                ? '!bg-chili-tint !text-chili !border-chili/35 font-bold'
+                : step.showHeatOptions
+                  ? '!border-chili/50 !text-chili'
+                  : 'text-ink-muted'
             }`}
           >
-            <Flame className="w-3.5 h-3.5" aria-hidden="true" />
+            <Flame className={`w-4 h-4 ${step.heat ? 'fill-current' : ''}`} aria-hidden="true" />
             <span>{step.heat || '火候'}</span>
           </button>
 
@@ -323,99 +382,104 @@ function SortableStepCard({
             type="button"
             onClick={() => onChange({ ...step, showTimerOptions: !step.showTimerOptions })}
             aria-label="设置倒计时"
-            className={`step-timer-toggle inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold border cursor-pointer tabular-nums ${
-              step.timerSeconds || step.showTimerOptions
-                ? 'bg-hearth-tint text-hearth border-hearth/30'
-                : 'bg-surface-subtle text-ink-muted border-border-warm'
+            aria-expanded={step.showTimerOptions}
+            className={`step-timer-toggle chip tabular-nums ${
+              timerHint
+                ? '!bg-rim-tint !text-rim !border-rim/30 font-bold'
+                : step.showTimerOptions
+                  ? '!border-rim/50 !text-rim'
+                  : 'text-ink-muted'
             }`}
           >
-            <Timer className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{formatTimerHint(step.timerSeconds) || '计时'}</span>
+            <Timer className="w-4 h-4" aria-hidden="true" />
+            <span>{timerHint || '计时'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onRemove}
+            aria-label={`删除第 ${index + 1} 步`}
+            className="icon-btn ml-auto -mr-2 text-ink-muted hover:!text-chili"
+          >
+            <Trash2 className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={onRemove}
-          aria-label="删除该步骤"
-          className="w-8 h-8 rounded-xl bg-red-50 text-red-600 flex items-center justify-center cursor-pointer"
-        >
-          <Trash2 className="w-4 h-4" aria-hidden="true" />
-        </button>
-      </div>
-
-      {step.showHeatOptions && (
-        <div className="flex flex-wrap gap-1.5 mb-3">
-          {STEP_HEAT_OPTIONS.map(opt => (
-            <button
-              key={opt}
-              type="button"
-              onClick={() => onChange({ ...step, heat: step.heat === opt ? '' : opt })}
-              className={`px-2.5 py-1 rounded-full text-xs font-semibold cursor-pointer ${
-                step.heat === opt
-                  ? 'bg-hearth text-white'
-                  : 'bg-surface-subtle text-ink border border-border-warm'
-              }`}
-            >
-              {opt}
-            </button>
-          ))}
-        </div>
-      )}
-
-      <textarea
-        value={step.text}
-        onChange={e => onChange({ ...step, text: e.target.value })}
-        onBlur={() => {
-          if (step.timerSeconds !== '') return
-          const detected = extractTimerSeconds(step.text)
-          if (detected) {
-            onChange({ ...step, timerSeconds: detected, showTimerOptions: true })
-          }
-        }}
-        rows={3}
-        placeholder={`第 ${index + 1} 步做法`}
-        className="w-full p-3 rounded-xl bg-surface-subtle border border-border-warm text-sm text-ink leading-relaxed focus:outline-none focus:bg-surface focus:border-hearth resize-y"
-      />
-
-      {step.showTimerOptions && (
-        <div className="flex flex-wrap items-center gap-2 mt-2.5">
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-surface-subtle border border-border-warm">
-            <input
-              type="number"
-              min={0}
-              value={step.timerSeconds}
-              onChange={(e) => {
-                const v = e.target.value === '' ? '' : Math.max(0, Number(e.target.value))
-                onChange({ ...step, timerSeconds: v })
-              }}
-              placeholder="秒"
-              className="w-16 bg-transparent text-sm text-ink tabular-nums focus:outline-none min-h-0"
-            />
-            <span className="text-xs text-ink-muted">秒</span>
+        {step.showHeatOptions && (
+          <div className="flex flex-wrap gap-1.5 mt-2.5" role="group" aria-label="火候">
+            {STEP_HEAT_OPTIONS.map(opt => (
+              <button
+                key={opt}
+                type="button"
+                aria-pressed={step.heat === opt}
+                onClick={() => onChange({ ...step, heat: step.heat === opt ? '' : opt })}
+                className="chip aria-pressed:bg-chili aria-pressed:border-chili aria-pressed:text-white"
+              >
+                {opt}
+              </button>
+            ))}
           </div>
-          {[
-            { label: '-30s', delta: -30 },
-            { label: '+30s', delta: 30 },
-            { label: '+1m', delta: 60 },
-            { label: '+5m', delta: 300 },
-          ].map(btn => (
-            <button
-              key={btn.label}
-              type="button"
-              onClick={() => adjustTimer(btn.delta)}
-              className="px-2.5 py-1 rounded-lg bg-surface-subtle border border-border-warm text-xs font-semibold text-ink hover:border-hearth/40 cursor-pointer tabular-nums"
-            >
-              {btn.label}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
+        )}
+
+        {step.showTimerOptions && (
+          <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
+            <label className="inline-flex items-center gap-1.5">
+              <input
+                type="number"
+                inputMode="numeric"
+                min={0}
+                value={step.timerSeconds}
+                onChange={(e) => {
+                  const v = e.target.value === '' ? '' : Math.max(0, Number(e.target.value))
+                  onChange({ ...step, timerSeconds: v })
+                }}
+                placeholder="0"
+                aria-label="倒计时秒数"
+                className="field !w-24 tabular-nums !py-1.5"
+              />
+              <span className="text-sm text-ink-muted">秒</span>
+            </label>
+            {[
+              { label: '-30秒', delta: -30 },
+              { label: '+30秒', delta: 30 },
+              { label: '+1分', delta: 60 },
+              { label: '+5分', delta: 300 },
+            ].map(btn => (
+              <button
+                key={btn.label}
+                type="button"
+                onClick={() => adjustTimer(btn.delta)}
+                className="btn btn-quiet btn-sm tabular-nums"
+              >
+                {btn.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </li>
   )
 }
 
+/**
+ * The editor seeds its form state from the stored recipe once, on mount. When the page is
+ * opened directly (refresh / deep link) the store may not be loaded yet, so wait for it.
+ */
 export default function RecipeEditPage() {
+  const { id } = useParams()
+  const loaded = useRecipeStore(s => s.loaded)
+  const found = useRecipeStore(s => (id ? s.recipes.some(r => r.id === id) : true))
+  if (id && !found && !loaded) {
+    return (
+      <AppShell hideNav>
+        <p className="py-24 text-center text-sm text-ink-muted">正在打开菜谱…</p>
+      </AppShell>
+    )
+  }
+  return <RecipeEditor key={id || 'new'} />
+}
+
+function RecipeEditor() {
   const { id } = useParams()
   const navigate = useNavigate()
   const recipes = useRecipeStore(s => s.recipes)
@@ -455,8 +519,8 @@ export default function RecipeEditPage() {
         text: s.text,
         heat: s.heat || '',
         timerSeconds: s.timerSeconds ?? '',
-        showHeatOptions: Boolean(s.heat),
-        showTimerOptions: Boolean(s.timerSeconds && s.timerSeconds > 0),
+        showHeatOptions: false,
+        showTimerOptions: false,
       }))
     }
     return [emptyStep()]
@@ -626,8 +690,8 @@ export default function RecipeEditPage() {
           text: s.text,
           heat: s.heat || '',
           timerSeconds: s.timerSeconds ?? '',
-          showHeatOptions: Boolean(s.heat),
-          showTimerOptions: Boolean(s.timerSeconds && s.timerSeconds > 0),
+          showHeatOptions: false,
+          showTimerOptions: false,
         })),
       )
     }
@@ -705,88 +769,66 @@ export default function RecipeEditPage() {
     <AppShell hideNav>
       <div className="pb-28 max-w-3xl mx-auto">
         {/* Top bar */}
-        <div className="flex items-center justify-between gap-2 mb-4">
-          <button
-            type="button"
-            onClick={() => navigate(-1)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-surface border border-border-warm text-sm font-semibold text-ink cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-            <span>{existing ? '编辑食谱' : '新建食谱'}</span>
+        <div className="flex items-center justify-between gap-2 -mx-2 mb-1">
+          <button type="button" onClick={() => navigate(-1)} aria-label="返回" className="icon-btn">
+            <ArrowLeft className="w-5 h-5" aria-hidden="true" />
           </button>
-
-          <span className="text-xs text-ink-muted tabular-nums">{autoSaveText}</span>
-        </div>
-
-        {/* Paste text parser drawer */}
-        <div className="bg-surface rounded-2xl border border-border-warm mb-4 overflow-hidden">
           <button
             type="button"
             onClick={() => setShowPasteDrawer(v => !v)}
-            className="w-full px-4 py-3 flex items-center justify-between text-left cursor-pointer"
+            aria-expanded={showPasteDrawer}
+            className={`btn btn-sm ${showPasteDrawer ? 'bg-rim-tint text-rim border-rim/30' : 'btn-quiet'}`}
           >
-            <div className="flex items-center gap-2.5">
-              <span className="w-8 h-8 rounded-xl bg-hearth-tint text-hearth flex items-center justify-center">
-                <ClipboardPaste className="w-4 h-4" aria-hidden="true" />
-              </span>
-              <div>
-                <div className="text-sm font-bold text-ink">粘贴文本拆解</div>
-                <div className="text-xs text-ink-muted">备忘录食谱自动拆入分碗用料与步骤</div>
-              </div>
-            </div>
-            {showPasteDrawer ? (
-              <ChevronUp className="w-4 h-4 text-ink-muted" aria-hidden="true" />
-            ) : (
-              <ChevronDown className="w-4 h-4 text-ink-muted" aria-hidden="true" />
-            )}
+            <ClipboardPaste className="w-4 h-4" aria-hidden="true" />
+            <span>粘贴文本拆解</span>
           </button>
-
-          {showPasteDrawer && (
-            <div className="px-4 pb-4 flex flex-col gap-2.5 border-t border-border-warm pt-3">
-              <textarea
-                value={rawMemo}
-                onChange={e => setRawMemo(e.target.value)}
-                rows={6}
-                placeholder="粘贴完整食谱文本"
-                className="w-full p-3 rounded-xl bg-surface-subtle border border-border-warm text-sm text-ink focus:outline-none focus:border-hearth"
-              />
-              <div className="flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={handleApplyMemo}
-                  className="px-4 py-2 rounded-xl bg-hearth text-white text-sm font-semibold cursor-pointer"
-                >
-                  拆解填入下方
-                </button>
-              </div>
-            </div>
-          )}
         </div>
 
-        {/* Basic Info card */}
-        <section className="bg-surface rounded-2xl p-4 border border-border-warm mb-5 flex flex-col gap-3">
-          <div className="flex items-center gap-2">
+        <h1 className="font-display text-[2rem] leading-tight text-rim m-0 mb-4">
+          {existing ? '编辑菜谱' : '新建菜谱'}
+        </h1>
+
+        {/* Paste text parser drawer */}
+        {showPasteDrawer && (
+          <section className="mb-6 pb-5 border-b border-line flex flex-col gap-2.5" aria-label="粘贴文本拆解">
+            <p className="m-0 text-sm text-ink-muted">
+              把备忘录里的整篇菜谱贴进来，会自动拆成分碗用料和步骤，覆盖下面已填的内容。
+            </p>
+            <textarea
+              value={rawMemo}
+              onChange={e => setRawMemo(e.target.value)}
+              rows={6}
+              placeholder="粘贴完整菜谱文本"
+              aria-label="菜谱原文"
+              className="field resize-y"
+            />
+            <div className="flex justify-end">
+              <button type="button" onClick={handleApplyMemo} className="btn btn-primary btn-sm">
+                拆解填入下方
+              </button>
+            </div>
+          </section>
+        )}
+
+        {/* Basic info */}
+        <section className="mb-8 flex flex-col gap-3" aria-label="基本信息">
+          <div className="flex items-center gap-1.5">
             <input
               type="text"
               value={title}
               onChange={e => setTitle(e.target.value)}
               placeholder="菜谱名称"
-              className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl bg-surface-subtle border border-border-warm text-base font-bold text-ink focus:outline-none focus:bg-surface focus:border-hearth"
+              aria-label="菜谱名称"
+              className="field flex-1 min-w-0 !text-lg font-bold !py-3"
             />
             <button
               type="button"
               onClick={() => setIsSignature(v => !v)}
               aria-label={isSignature ? '取消招牌' : '设为招牌'}
-              className={`w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 cursor-pointer ${
-                isSignature
-                  ? 'bg-amber-tint border-amber-300 text-amber-600'
-                  : 'bg-surface-subtle border-border-warm text-ink-muted'
-              }`}
+              aria-pressed={isSignature}
+              className={`icon-btn shrink-0 ${isSignature ? '!text-chili' : 'text-ink-muted'}`}
             >
-              <Star
-                className={`w-5 h-5 ${isSignature ? 'fill-amber-500' : ''}`}
-                aria-hidden="true"
-              />
+              <Star className={`w-6 h-6 ${isSignature ? 'fill-chili' : ''}`} aria-hidden="true" />
             </button>
           </div>
 
@@ -799,13 +841,13 @@ export default function RecipeEditPage() {
             onChange={e => void handleCoverUpload(e.target.files?.[0])}
           />
           {coverImage ? (
-            <div className="relative rounded-xl overflow-hidden border border-border-warm">
+            <div className="relative rounded-xl overflow-hidden border border-line">
               <img src={coverImage} alt="成品配图" className="w-full max-h-56 object-cover" />
               <div className="absolute top-2 right-2 flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="px-2.5 py-1 rounded-lg bg-ink/75 text-white text-xs font-semibold cursor-pointer"
+                  className="btn btn-sm bg-ink/75 text-white hover:bg-ink"
                 >
                   换图
                 </button>
@@ -813,9 +855,9 @@ export default function RecipeEditPage() {
                   type="button"
                   onClick={() => setCoverImage('')}
                   aria-label="移除配图"
-                  className="w-7 h-7 rounded-lg bg-ink/75 text-white flex items-center justify-center cursor-pointer"
+                  className="icon-btn !w-9 !h-9 bg-ink/75 !text-white hover:!bg-ink"
                 >
-                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  <X className="w-4 h-4" aria-hidden="true" />
                 </button>
               </div>
             </div>
@@ -823,81 +865,69 @@ export default function RecipeEditPage() {
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="w-full py-3 rounded-xl border border-dashed border-border-warm bg-surface-subtle/60 text-sm text-ink-muted hover:text-hearth hover:border-hearth/40 flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full min-h-12 rounded-xl border-[1.5px] border-dashed border-line text-sm text-ink-muted hover:text-rim hover:border-rim flex items-center justify-center gap-2 cursor-pointer transition-colors"
             >
               <Camera className="w-4 h-4" aria-hidden="true" />
-              <span>成品配图（选填）</span>
+              <span>加一张成品图（选填）</span>
             </button>
           )}
 
-          {/* Category multi-select dropdown */}
+          {/* Category multi-select */}
           <div>
             <button
               type="button"
               onClick={() => setShowTagDropdown(v => !v)}
-              className={`tag-dropdown-trigger w-full rounded-xl px-3.5 py-2.5 border flex items-center justify-between gap-2 text-left cursor-pointer ${
-                showTagDropdown
-                  ? 'bg-surface border-hearth'
-                  : 'bg-surface-subtle border-border-warm'
+              aria-expanded={showTagDropdown}
+              className={`tag-dropdown-trigger field flex items-center justify-between gap-2 text-left cursor-pointer min-h-12 ${
+                showTagDropdown ? '!border-rim' : ''
               }`}
             >
-              <div className="flex-1 min-w-0 flex flex-wrap gap-1.5">
+              <span className="flex-1 min-w-0 flex flex-wrap gap-1.5">
                 {selectedTags.length > 0 ? (
                   selectedTags.map(tag => (
                     <span
                       key={tag}
-                      className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-hearth-tint text-hearth text-xs font-semibold"
+                      className="px-2.5 py-0.5 rounded-full bg-rim-tint text-rim text-sm font-semibold"
                     >
                       {tag}
                     </span>
                   ))
                 ) : (
-                  <span className="text-sm text-ink-muted">分类标签（点击下拉多选）</span>
+                  <span className="text-ink-muted">选分类</span>
                 )}
-              </div>
+              </span>
               {showTagDropdown ? (
-                <ChevronUp className="w-4 h-4 text-hearth shrink-0" aria-hidden="true" />
+                <ChevronUp className="w-5 h-5 text-rim shrink-0" aria-hidden="true" />
               ) : (
-                <ChevronDown className="w-4 h-4 text-ink-muted shrink-0" aria-hidden="true" />
+                <ChevronDown className="w-5 h-5 text-ink-muted shrink-0" aria-hidden="true" />
               )}
             </button>
 
             {showTagDropdown && (
-              <div className="mt-2 bg-surface rounded-xl border border-border-warm p-3 flex flex-col gap-3">
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-52 overflow-y-auto thin-scroll">
+              <div className="mt-3 flex flex-col gap-3">
+                <div className="flex flex-wrap gap-1.5 max-h-52 overflow-y-auto thin-scroll" role="group" aria-label="分类">
                   {selectableTags.map((tag) => {
                     const active = selectedTags.includes(tag)
                     return (
                       <button
                         key={tag}
                         type="button"
+                        aria-pressed={active}
                         onClick={() =>
                           setSelectedTags(prev =>
                             prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag],
                           )
                         }
-                        className={`px-2.5 py-2 rounded-xl border text-left text-xs font-semibold flex items-center gap-2 cursor-pointer ${
-                          active
-                            ? 'bg-hearth-tint border-hearth/40 text-hearth'
-                            : 'bg-surface-subtle border-border-warm text-ink'
-                        }`}
+                        className="chip"
                       >
-                        <span
-                          className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
-                            active
-                              ? 'bg-hearth border-hearth text-white'
-                              : 'bg-surface border-border-warm'
-                          }`}
-                        >
-                          {active && <Check className="w-3 h-3" aria-hidden="true" />}
-                        </span>
-                        <span className="truncate">{tag}</span>
+                        {active && <Check className="w-3.5 h-3.5" aria-hidden="true" />}
+                        <span>{tag}</span>
                       </button>
                     )
                   })}
                 </div>
 
-                <div className="flex items-center gap-2 pt-2 border-t border-border-warm">
+                <div className="flex items-center gap-2">
                   <input
                     type="text"
                     value={quickTagInput}
@@ -908,16 +938,17 @@ export default function RecipeEditPage() {
                         void handleConfirmTags()
                       }
                     }}
-                    placeholder="新建标签"
-                    className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-surface-subtle border border-border-warm text-sm text-ink focus:outline-none focus:border-hearth"
+                    placeholder="新建分类"
+                    aria-label="新建分类"
+                    className="field flex-1 min-w-0"
                   />
                   <button
                     type="button"
                     onClick={() => void handleConfirmTags()}
-                    aria-label="确认分类标签"
-                    className="w-9 h-9 rounded-lg bg-hearth text-white flex items-center justify-center shrink-0 cursor-pointer"
+                    className="btn btn-quiet shrink-0"
                   >
                     <Check className="w-4 h-4" aria-hidden="true" />
+                    <span>选好了</span>
                   </button>
                 </div>
               </div>
@@ -929,17 +960,18 @@ export default function RecipeEditPage() {
             onChange={e => setNote(e.target.value)}
             rows={2}
             placeholder="心得备注（选填）"
-            className="w-full p-3 rounded-xl bg-surface-subtle border border-border-warm text-sm text-ink focus:outline-none focus:bg-surface focus:border-hearth"
+            aria-label="心得备注"
+            className="field !border-l-[3px] !border-l-amber-shelf resize-y"
           />
         </section>
 
-        {/* Prep Bowls section with dnd-kit */}
-        <section className="mb-6">
-          <div className="flex items-center justify-between px-1 mb-2.5">
-            <h2 className="text-base font-bold text-ink m-0 tabular-nums">
+        {/* Prep bowls */}
+        <section className="mb-8" aria-labelledby="edit-bowls-heading">
+          <div className="flex items-baseline justify-between gap-3 mb-3">
+            <h2 id="edit-bowls-heading" className="text-base font-bold text-ink m-0 tabular-nums">
               {editBowlCount > 0 ? `用料（${editBowlCount} 碗）` : '用料'}
             </h2>
-            <span className="text-xs text-ink-muted">按装碗顺序分组 · 拖拽排序</span>
+            <span className="text-xs text-ink-muted text-right">按下锅顺序装碗，按住把手拖动排序</span>
           </div>
 
           <DndContext
@@ -951,12 +983,15 @@ export default function RecipeEditPage() {
               items={batchCards.map(b => b.uid)}
               strategy={verticalListSortingStrategy}
             >
-              <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-5">
                 {batchCards.map((batch, idx) => (
                   <SortableBatchCard
                     key={batch.uid}
                     batch={batch}
                     index={idx}
+                    bowlNo={
+                      batchCards.slice(0, idx + 1).filter(b => b.name.trim() !== '调料').length
+                    }
                     canDrag={batchCards.length > 1}
                     onChange={next =>
                       setBatchCards(prev => prev.map(b => (b.uid === batch.uid ? next : b)))
@@ -975,20 +1010,23 @@ export default function RecipeEditPage() {
           <button
             type="button"
             onClick={() => setBatchCards(prev => [...prev, emptyBatch()])}
-            className="mt-3 w-full py-2.5 rounded-2xl border border-dashed border-hearth/50 bg-hearth-tint/50 text-hearth text-sm font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+            className="mt-4 w-full btn border-dashed border-rim/45 text-rim bg-transparent hover:bg-rim-tint"
           >
             <Plus className="w-4 h-4" aria-hidden="true" />
-            <span>新增一碗 / 调料组</span>
+            <span>再加一碗</span>
           </button>
+          <p className="mt-2 mb-0 text-xs text-ink-muted text-center">
+            调料不用装碗：把名字选成「调料」，它会单独摆在调料架上。
+          </p>
         </section>
 
-        {/* Steps section with dnd-kit */}
-        <section className="mb-6">
-          <div className="flex items-center justify-between px-1 mb-2.5">
-            <h2 className="text-base font-bold text-ink m-0 tabular-nums">
+        {/* Steps */}
+        <section className="mb-6" aria-labelledby="edit-steps-heading">
+          <div className="flex items-baseline justify-between gap-3 mb-1">
+            <h2 id="edit-steps-heading" className="text-base font-bold text-ink m-0 tabular-nums">
               步骤（{stepCards.length}）
             </h2>
-            <span className="text-xs text-ink-muted">点击火焰/时钟按需标注</span>
+            <span className="text-xs text-ink-muted text-right">需要时再标火候和计时</span>
           </div>
 
           <DndContext
@@ -1000,7 +1038,7 @@ export default function RecipeEditPage() {
               items={stepCards.map(s => s.uid)}
               strategy={verticalListSortingStrategy}
             >
-              <div className="flex flex-col gap-3">
+              <ol className="list-none m-0 p-0">
                 {stepCards.map((step, idx) => (
                   <SortableStepCard
                     key={step.uid}
@@ -1017,28 +1055,31 @@ export default function RecipeEditPage() {
                     }
                   />
                 ))}
-              </div>
+              </ol>
             </SortableContext>
           </DndContext>
 
           <button
             type="button"
             onClick={() => setStepCards(prev => [...prev, emptyStep()])}
-            className="mt-3 w-full py-2.5 rounded-2xl border border-dashed border-hearth/50 bg-hearth-tint/50 text-hearth text-sm font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+            className="mt-2 w-full btn border-dashed border-rim/45 text-rim bg-transparent hover:bg-rim-tint"
           >
             <Plus className="w-4 h-4" aria-hidden="true" />
-            <span>新增一步</span>
+            <span>再加一步</span>
           </button>
         </section>
       </div>
 
-      {/* Bottom full-width Save CTA */}
-      <div className="fixed bottom-0 left-0 right-0 z-30 bg-surface/95 backdrop-blur-md border-t border-border-warm safe-bottom-bar">
-        <div className="max-w-3xl mx-auto px-3 py-2">
+      {/* Sticky save bar */}
+      <div className="fixed bottom-0 left-0 right-0 z-30 bg-surface border-t border-line safe-bottom-bar">
+        <div className="max-w-3xl mx-auto px-3 py-2.5 flex items-center gap-3">
+          <span className="flex-1 min-w-0 text-xs text-ink-muted tabular-nums" aria-live="polite">
+            {autoSaveText}
+          </span>
           <button
             type="button"
             onClick={() => void handleSaveFinish()}
-            className="w-full py-3 rounded-xl bg-hearth hover:bg-hearth-hover text-white font-bold text-base flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
+            className="btn btn-primary !min-h-12 px-8 sm:px-10 text-base"
           >
             <Check className="w-5 h-5" aria-hidden="true" />
             <span>完成</span>

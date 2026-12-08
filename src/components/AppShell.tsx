@@ -9,6 +9,10 @@ interface AppShellProps {
   children: ReactNode
   hideNav?: boolean
   currentRecipeId?: string
+  /** 'cook' paints the whole screen in the cobalt cook-mode theme */
+  theme?: 'default' | 'cook'
+  /** Narrow reading width for detail-style pages */
+  narrow?: boolean
 }
 
 const NAV_ITEMS = [
@@ -18,7 +22,13 @@ const NAV_ITEMS = [
   { to: '/manage', label: '管理', icon: Settings },
 ]
 
-export default function AppShell({ children, hideNav = false, currentRecipeId }: AppShellProps) {
+export default function AppShell({
+  children,
+  hideNav = false,
+  currentRecipeId,
+  theme = 'default',
+  narrow = false,
+}: AppShellProps) {
   const location = useLocation()
   const activeEvent = useKitchenStore(s => s.getActiveEvent())
   const shoppingCount = useKitchenStore(
@@ -26,48 +36,53 @@ export default function AppShell({ children, hideNav = false, currentRecipeId }:
   )
   const orderedCount = activeEvent?.orderedDishes.length || 0
 
+  const isActive = (to: string) =>
+    to === '/' ? location.pathname === '/' : location.pathname.startsWith(to)
+  const badgeFor = (to: string) =>
+    to === '/events' ? orderedCount : to === '/kitchen' ? shoppingCount : 0
+
   return (
-    <div className="min-h-dvh bg-canvas text-ink flex flex-col lg:flex-row">
+    <div
+      className={`min-h-dvh bg-canvas text-ink flex flex-col lg:flex-row ${
+        theme === 'cook' ? 'cook-theme' : ''
+      }`}
+    >
       <ToastHost />
 
-      {/* Desktop / wide tablet left navigation rail */}
+      {/* Desktop navigation rail */}
       {!hideNav && (
-        <aside className="hidden lg:flex lg:flex-col lg:w-56 lg:shrink-0 lg:sticky lg:top-0 lg:h-dvh bg-surface border-r border-border-warm px-4 py-5 justify-between">
+        <aside className="hidden lg:flex lg:flex-col lg:w-52 lg:shrink-0 lg:sticky lg:top-0 lg:h-dvh px-4 py-6 justify-between border-r border-line">
           <div>
-            <div className="flex items-center gap-2.5 px-2 pb-6">
-              <img src="/icon.svg" alt="李娃厨房" className="w-9 h-9 rounded-xl shadow-sm" />
-              <div>
-                <div className="text-base font-bold tracking-tight text-ink">李娃厨房</div>
-                <div className="text-xs text-ink-muted">私房菜本与聚餐点菜</div>
-              </div>
-            </div>
+            <NavLink to="/" className="block px-2 pb-8">
+              <span className="font-display text-[1.75rem] leading-none text-rim block">李娃厨房</span>
+              <span className="text-xs text-ink-muted mt-1.5 block">私房菜本，饭局点菜</span>
+            </NavLink>
 
-            <nav aria-label="主导航" className="flex flex-col gap-1.5">
+            <nav aria-label="主导航" className="flex flex-col gap-1">
               {NAV_ITEMS.map(({ to, label, icon: Icon }) => {
-                const isActive =
-                  to === '/' ? location.pathname === '/' : location.pathname.startsWith(to)
-                const badge =
-                  to === '/events'
-                    ? orderedCount
-                    : to === '/kitchen'
-                      ? shoppingCount
-                      : 0
+                const active = isActive(to)
+                const badge = badgeFor(to)
                 return (
                   <NavLink
                     key={to}
                     to={to}
-                    className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
-                      isActive
-                        ? 'bg-hearth-tint text-hearth'
-                        : 'text-ink-muted hover:bg-surface-subtle hover:text-ink'
+                    aria-current={active ? 'page' : undefined}
+                    className={`flex items-center justify-between pl-3 pr-2.5 py-2.5 rounded-full text-[0.9375rem] font-semibold transition-colors ${
+                      active
+                        ? 'bg-rim text-white'
+                        : 'text-ink-muted hover:bg-surface hover:text-ink'
                     }`}
                   >
                     <span className="flex items-center gap-3">
-                      <Icon className="w-4.5 h-4.5" aria-hidden="true" />
+                      <Icon className="w-[18px] h-[18px]" aria-hidden="true" />
                       <span>{label}</span>
                     </span>
                     {badge > 0 && (
-                      <span className="px-2 py-0.5 rounded-full text-xs font-bold tabular-nums bg-hearth text-white">
+                      <span
+                        className={`min-w-6 px-1.5 py-0.5 rounded-full text-xs font-bold tabular-nums text-center ${
+                          active ? 'bg-white text-rim' : 'bg-chili text-white'
+                        }`}
+                      >
                         {badge}
                       </span>
                     )}
@@ -76,20 +91,15 @@ export default function AppShell({ children, hideNav = false, currentRecipeId }:
               })}
             </nav>
           </div>
-
-          <div className="px-3 py-2.5 rounded-xl bg-surface-subtle text-xs text-ink-muted">
-            PWA · Android 同步版
-          </div>
         </aside>
       )}
 
-      {/* Main content area */}
-      <main
-        className={`flex-1 min-w-0 w-full ${
-          hideNav ? '' : 'pb-24 lg:pb-8'
-        }`}
-      >
-        <div className="w-full max-w-6xl mx-auto px-3 sm:px-5 pt-3 safe-top">
+      <main className={`flex-1 min-w-0 w-full ${hideNav ? '' : 'pb-24 lg:pb-10'}`}>
+        <div
+          className={`w-full mx-auto px-4 sm:px-6 lg:px-8 pt-3 safe-top ${
+            narrow ? 'max-w-3xl' : 'max-w-6xl'
+          }`}
+        >
           <GlobalTimerBar currentRecipeId={currentRecipeId} />
           {children}
         </div>
@@ -99,34 +109,36 @@ export default function AppShell({ children, hideNav = false, currentRecipeId }:
       {!hideNav && (
         <nav
           aria-label="底部导航"
-          className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-surface/95 backdrop-blur-md border-t border-border-warm safe-bottom-bar"
+          className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-surface border-t border-line safe-bottom-bar"
         >
           <div className="grid grid-cols-4 max-w-lg mx-auto">
             {NAV_ITEMS.map(({ to, label, icon: Icon }) => {
-              const isActive =
-                to === '/' ? location.pathname === '/' : location.pathname.startsWith(to)
-              const badge =
-                to === '/events'
-                  ? orderedCount
-                  : to === '/kitchen'
-                    ? shoppingCount
-                    : 0
+              const active = isActive(to)
+              const badge = badgeFor(to)
               return (
                 <NavLink
                   key={to}
                   to={to}
-                  className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 text-xs font-semibold transition-colors ${
-                    isActive ? 'text-hearth' : 'text-ink-muted'
+                  aria-current={active ? 'page' : undefined}
+                  className={`relative flex flex-col items-center justify-center gap-0.5 pt-2 pb-1 text-xs font-semibold transition-colors ${
+                    active ? 'text-rim' : 'text-ink-muted'
                   }`}
                 >
-                  <div className="relative">
-                    <Icon className="w-5 h-5" aria-hidden="true" />
+                  {/* Active tab wears a cobalt rim */}
+                  <span
+                    aria-hidden="true"
+                    className={`absolute top-0 h-[3px] w-8 rounded-b-full transition-colors ${
+                      active ? 'bg-rim' : 'bg-transparent'
+                    }`}
+                  />
+                  <span className="relative">
+                    <Icon className="w-[22px] h-[22px]" strokeWidth={active ? 2.25 : 1.75} aria-hidden="true" />
                     {badge > 0 && (
-                      <span className="absolute -top-1.5 -right-2.5 min-w-4 h-4 px-1 rounded-full bg-hearth text-white text-[10px] font-bold tabular-nums flex items-center justify-center">
+                      <span className="absolute -top-1.5 -right-3 min-w-[18px] h-[18px] px-1 rounded-full bg-chili text-white text-[10px] font-bold tabular-nums flex items-center justify-center ring-2 ring-surface">
                         {badge > 99 ? '99+' : badge}
                       </span>
                     )}
-                  </div>
+                  </span>
                   <span>{label}</span>
                 </NavLink>
               )

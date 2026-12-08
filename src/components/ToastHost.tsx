@@ -9,7 +9,7 @@ export default function ToastHost() {
   return (
     <div
       aria-live="polite"
-      className="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none px-4 w-full max-w-md"
+      className="fixed top-[max(1rem,env(safe-area-inset-top))] left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none px-4 w-full max-w-md"
     >
       {items.map(item => (
         <button
@@ -18,9 +18,9 @@ export default function ToastHost() {
           onClick={() => dismiss(item.id)}
           className={`pointer-events-auto px-4 py-2 rounded-full text-sm font-medium shadow-lg border transition-opacity cursor-pointer ${
             item.tone === 'error'
-              ? 'bg-red-600 text-white border-red-700'
+              ? 'bg-chili text-white border-chili'
               : item.tone === 'success'
-                ? 'bg-sage text-white border-sage'
+                ? 'bg-glaze text-white border-glaze'
                 : 'bg-ink text-white border-ink/80'
           }`}
         >

@@ -147,7 +147,8 @@ test.describe('李娃厨房 React PWA 全链路与多视口验收', () => {
     await page.goto('/')
 
     await expect(page.getByText('农家辣椒炒肉')).toBeVisible()
-    await expect(page.getByText('3 碗备菜 · 2 步')).toBeVisible()
+    await expect(page.getByRole('img', { name: '3 碗备菜' })).toBeVisible()
+    await expect(page.getByText(/^2 步/)).toBeVisible()
 
     // 进入详情页验证「用料（3 碗）」、无量调料与行内计时
     await page.getByText('农家辣椒炒肉').click()
@@ -156,13 +157,13 @@ test.describe('李娃厨房 React PWA 全链路与多视口验收', () => {
     await expect(page.getByText('调料', { exact: true })).toBeVisible()
 
     await page.locator('.time-chip', { hasText: '2分钟' }).click()
-    await expect(page.getByText(/农家辣椒炒肉.*#1/)).toBeVisible()
+    await expect(page.getByText(/农家辣椒炒肉 第 1 步/)).toBeVisible()
 
     // 进入跟做模式，核对备菜碗并切换单卡视图
-    await page.getByRole('button', { name: '跟做模式' }).click()
-    await expect(page.getByText(/备菜核对（0\/4）· 3 碗/)).toBeVisible()
+    await page.getByRole('button', { name: '开始跟做' }).click()
+    await expect(page.getByRole('heading', { name: /备齐 0\/4，共 3 碗/ })).toBeVisible()
     await page.getByRole('button', { name: '单卡翻页视图' }).click()
-    await expect(page.getByText('#1 / 2')).toBeVisible()
+    await expect(page.getByText('/ 2')).toBeVisible()
 
     // 返回并新建菜谱，验证下三角展开预设与火焰/时钟按需展开
     await page.goto('/recipes/new')

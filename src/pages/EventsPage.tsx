@@ -14,8 +14,10 @@ import {
   Trash2,
   Unlock,
   UtensilsCrossed,
+  X,
 } from 'lucide-react'
 import { deviceAdapter } from '@/adapters/device'
+import { formatMealDate } from '@/core/formatDate'
 import AppShell from '@/components/AppShell'
 import MealDatePicker from '@/components/MealDatePicker'
 import ModalDialog from '@/components/ModalDialog'
@@ -61,6 +63,7 @@ export default function EventsPage() {
   const [newGuests, setNewGuests] = useState(4)
 
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null)
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const [noteDraft, setNoteDraft] = useState('')
   const [ordererDraft, setOrdererDraft] = useState('')
 
@@ -70,30 +73,30 @@ export default function EventsPage() {
 
   const handleCreate = async () => {
     if (!newTitle.trim()) {
-      toast('请填写饭局名称', 'error')
+      toast('给饭局起个名字', 'error')
       return
     }
     await createEvent({ title: newTitle, mealDate: newDate, headcount: newGuests })
     setNewTitle('')
     setCreateOpen(false)
-    toast('新饭局已创建，快发给群友点菜吧', 'success')
+    toast('饭局已新建，把点菜链接发到群里吧', 'success')
   }
 
   const handleCopyInviteLink = async () => {
     const url = buildInviteUrl(activeEvent?.id)
     const ok = await deviceAdapter.copyText(url)
-    toast(ok ? '点菜网页链接已复制，可直接发微信群' : '复制失败', ok ? 'success' : 'error')
+    toast(ok ? '点菜链接已复制，粘贴到微信群就行' : '复制失败，请长按链接手动复制', ok ? 'success' : 'error')
   }
 
   const handleCopyShareText = async () => {
     const text = buildEventShareText(activeEvent?.id)
     const ok = await deviceAdapter.copyText(text)
-    toast(ok ? '饭局邀约文案与链接已复制' : '复制失败', ok ? 'success' : 'error')
+    toast(ok ? '邀请文案和链接已复制' : '复制失败，请稍后再试', ok ? 'success' : 'error')
   }
 
   const handleGenerateShopping = () => {
     if (!activeEvent || activeEvent.orderedDishes.length === 0) {
-      toast('请先给饭局点几道菜')
+      toast('先给饭局点几道菜')
       return
     }
     rebuildShoppingFromEvent(activeEvent.id)
@@ -101,348 +104,350 @@ export default function EventsPage() {
     navigate('/kitchen')
   }
 
+  const statusLabel = (st: string) => (st === 'open' ? '点菜中' : st === 'locked' ? '已截单' : '已归档')
+
   return (
     <AppShell>
-      {/* Top header */}
-      <header className="flex items-center justify-between gap-2 mb-4">
-        <div>
-          <h1 className="text-xl font-bold text-ink m-0">饭局与群友点菜</h1>
-          <p className="text-xs text-ink-muted m-0 mt-0.5">
-            发一条网页链接到微信群，好友免安装直接点菜、附议和填忌口
-          </p>
-        </div>
-        <div className="flex items-center gap-1.5">
+      <header className="flex items-center justify-between gap-2 pt-1 mb-1">
+        <h1 className="font-display text-[2rem] leading-none text-rim m-0 lg:text-[2.25rem]">饭局</h1>
+        <div className="flex items-center gap-0.5">
           <button
             type="button"
-            onClick={() => void refreshFromCloud().then(() => toast('已拉取好友最新点菜'))}
+            onClick={() => void refreshFromCloud().then(() => toast('已拉取朋友们的最新点菜'))}
             aria-label="刷新饭局"
-            className="w-10 h-10 rounded-xl bg-surface border border-border-warm text-ink-muted flex items-center justify-center cursor-pointer"
+            className="icon-btn"
           >
-            <RefreshCw className="w-4 h-4" aria-hidden="true" />
+            <RefreshCw className="w-5 h-5" aria-hidden="true" />
           </button>
-          <button
-            type="button"
-            onClick={() => setCreateOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 h-10 rounded-xl bg-hearth hover:bg-hearth-hover text-white text-sm font-semibold shadow-sm cursor-pointer"
-          >
+          <button type="button" onClick={() => setCreateOpen(true)} className="btn btn-primary ml-1.5">
             <Plus className="w-4 h-4" aria-hidden="true" />
-            <span>建新局</span>
+            <span>新饭局</span>
           </button>
         </div>
       </header>
+      <p className="text-sm text-ink-muted m-0 mb-4 max-w-[36em]">
+        把点菜链接发到微信群，朋友不用装 App 就能点菜、附议、报忌口。
+      </p>
 
-      {/* Event switcher chips */}
-      {ongoingEvents.length > 0 && (
-        <div className="flex items-center gap-2 overflow-x-auto pb-2 mb-3 thin-scroll">
+      {ongoingEvents.length > 1 && (
+        <div role="group" aria-label="切换饭局" className="flex gap-1.5 overflow-x-auto no-scrollbar mb-3 -mx-4 px-4 sm:mx-0 sm:px-0">
           {ongoingEvents.map(evt => (
             <button
               key={evt.id}
               type="button"
+              aria-pressed={activeEvent?.id === evt.id}
               onClick={() => void selectEvent(evt.id)}
-              className={`px-3.5 py-2 rounded-xl border text-sm font-semibold whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1.5 ${
-                activeEvent?.id === evt.id
-                  ? 'bg-hearth text-white border-hearth'
-                  : 'bg-surface text-ink border-border-warm hover:border-hearth/40'
-              }`}
+              className="chip"
             >
               <span>{evt.title}</span>
-              <span className="text-xs opacity-80 tabular-nums">({evt.orderedDishes.length})</span>
+              <span className="tabular-nums opacity-70">{evt.orderedDishes.length}</span>
             </button>
           ))}
         </div>
       )}
 
       {!activeEvent ? (
-        <div className="bg-surface border border-border-warm rounded-2xl p-10 text-center">
-          <CalendarHeart className="w-10 h-10 text-ink-muted/40 mx-auto mb-2" aria-hidden="true" />
-          <div className="text-base font-bold text-ink">还没有进行中的饭局</div>
-          <p className="text-sm text-ink-muted mt-1 mb-4">
-            新建一场周末小聚，生成网页链接发到微信群即可邀请大家一起点菜。
-          </p>
-          <button
-            type="button"
-            onClick={() => setCreateOpen(true)}
-            className="px-5 py-2.5 rounded-xl bg-hearth text-white text-sm font-semibold cursor-pointer"
-          >
-            立即建一场饭局
+        <div className="py-16 text-center">
+          <CalendarHeart className="w-11 h-11 text-rim/30 mx-auto mb-3" aria-hidden="true" />
+          <p className="font-display text-2xl text-ink m-0">还没有饭局</p>
+          <p className="text-sm text-ink-muted mt-2 mb-5">建一场周末小聚，把链接发到群里，大家一起点菜。</p>
+          <button type="button" onClick={() => setCreateOpen(true)} className="btn btn-primary">
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            新建饭局
           </button>
         </div>
       ) : (
-        <div className="flex flex-col gap-4">
-          {/* Active event summary card */}
-          <section className="bg-surface rounded-2xl p-4 sm:p-5 border border-border-warm">
-            <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
-              <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h2 className="text-lg font-bold text-ink m-0">{activeEvent.title}</h2>
-                  <span
-                    className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
-                      activeEvent.status === 'open'
-                        ? 'bg-sage-tint text-sage'
-                        : activeEvent.status === 'locked'
-                          ? 'bg-amber-tint text-amber-shelf'
-                          : 'bg-surface-subtle text-ink-muted'
-                    }`}
-                  >
-                    {activeEvent.status === 'open'
-                      ? '点菜中'
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* The order slip */}
+          <article className="lg:col-span-8 rounded-2xl bg-surface border border-line overflow-hidden">
+            <header className="bg-rim text-white px-5 pt-4 pb-5">
+              <div className="flex items-start justify-between gap-3">
+                <h2 className="font-display text-[1.875rem] leading-tight m-0">{activeEvent.title}</h2>
+                <span
+                  className={`shrink-0 mt-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                    activeEvent.status === 'open'
+                      ? 'bg-white text-rim'
                       : activeEvent.status === 'locked'
-                        ? '已截单'
-                        : '已归档'}
-                  </span>
-                </div>
-                <div className="text-xs text-ink-muted mt-1 tabular-nums">
-                  日期：{activeEvent.mealDate} · 预计 {activeEvent.headcount || 4} 人 · 已点{' '}
-                  {activeEvent.orderedDishes.length} 道菜
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-1.5">
-                {activeEvent.status === 'open' && (
-                  <button
-                    type="button"
-                    onClick={() => void setEventStatus(activeEvent.id, 'locked')}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-amber-tint text-amber-shelf text-xs font-semibold cursor-pointer"
-                  >
-                    <Lock className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>截单</span>
-                  </button>
-                )}
-                {activeEvent.status === 'locked' && (
-                  <button
-                    type="button"
-                    onClick={() => void setEventStatus(activeEvent.id, 'open')}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-sage-tint text-sage text-xs font-semibold cursor-pointer"
-                  >
-                    <Unlock className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>重开点菜</span>
-                  </button>
-                )}
-                {activeEvent.status !== 'done' && (
-                  <button
-                    type="button"
-                    onClick={() => void setEventStatus(activeEvent.id, 'done')}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-surface-subtle text-ink-muted text-xs font-semibold cursor-pointer"
-                  >
-                    <Archive className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>归档</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => void deleteEvent(activeEvent.id)}
-                  aria-label="删除该饭局"
-                  className="w-8 h-8 rounded-xl bg-red-50 text-red-600 flex items-center justify-center cursor-pointer"
+                        ? 'bg-amber-tint text-amber-shelf'
+                        : 'bg-white/20 text-white'
+                  }`}
                 >
-                  <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                </button>
+                  {statusLabel(activeEvent.status)}
+                </span>
               </div>
-            </div>
+              <dl className="flex flex-wrap gap-x-6 gap-y-1 mt-3 mb-0 text-sm tabular-nums">
+                <div className="flex gap-1.5">
+                  <dt className="text-white/65">日期</dt>
+                  <dd className="m-0 font-semibold">{formatMealDate(activeEvent.mealDate)} {activeEvent.mealSlot}</dd>
+                </div>
+                <div className="flex gap-1.5">
+                  <dt className="text-white/65">人数</dt>
+                  <dd className="m-0 font-semibold">{activeEvent.headcount || 4} 人</dd>
+                </div>
+                <div className="flex gap-1.5">
+                  <dt className="text-white/65">已点</dt>
+                  <dd className="m-0 font-semibold">{activeEvent.orderedDishes.length} 道</dd>
+                </div>
+              </dl>
+            </header>
 
-            {/* Action buttons */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              <button
-                type="button"
-                onClick={() => navigate('/events/match')}
-                disabled={activeEvent.status !== 'open'}
-                className="py-2.5 px-3 rounded-xl bg-hearth text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer"
-              >
-                <UtensilsCrossed className="w-4 h-4" aria-hidden="true" />
-                <span>去选菜</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleCopyInviteLink()}
-                className="py-2.5 px-3 rounded-xl bg-hearth-tint text-hearth border border-hearth/25 text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Link2 className="w-4 h-4" aria-hidden="true" />
-                <span>复制点菜链接</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleCopyShareText()}
-                className="py-2.5 px-3 rounded-xl bg-surface-subtle text-ink border border-border-warm text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Copy className="w-4 h-4" aria-hidden="true" />
-                <span>复制群邀约</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleGenerateShopping}
-                className="py-2.5 px-3 rounded-xl bg-sage text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <ShoppingBasket className="w-4 h-4" aria-hidden="true" />
-                <span>生成买菜清单</span>
-              </button>
-            </div>
-          </section>
-
-          {/* Taboo conflict alert */}
-          {tabooSummary.length > 0 && (
-            <section className="bg-red-50 border border-red-200 rounded-2xl p-4 flex flex-col gap-2">
-              <div className="flex items-center gap-2 text-red-700 font-bold text-sm">
-                <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>检测到 {tabooSummary.length} 道菜与好友忌口冲突</span>
+            {tabooSummary.length > 0 && (
+              <div role="alert" className="px-5 py-3.5 bg-chili-tint border-b border-chili/20 text-chili">
+                <p className="m-0 flex items-center gap-2 font-bold text-sm">
+                  <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  {tabooSummary.length} 道菜碰到了朋友的忌口
+                </p>
+                <ul className="list-none m-0 mt-1.5 p-0 pl-6 flex flex-col gap-0.5 text-[0.8125rem]">
+                  {tabooSummary.map(item => (
+                    <li key={item.recipeId}>
+                      <strong>{item.recipeTitle}</strong>：
+                      {item.hits.map(h => `${h.ruleText}（含${h.matchedItems.join('、')}）`).join('；')}
+                    </li>
+                  ))}
+                </ul>
               </div>
-              <div className="flex flex-col gap-1">
-                {tabooSummary.map(item => (
-                  <div key={item.recipeId} className="text-xs text-red-800">
-                    <strong>{item.recipeTitle}</strong>：
-                    {item.hits.map(h => `${h.ruleText}（含 ${h.matchedItems.join('、')}）`).join('；')}
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
+            )}
 
-          {/* Ordered dishes list */}
-          <section className="bg-surface rounded-2xl p-4 border border-border-warm">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-base font-bold text-ink m-0 tabular-nums">
-                本场菜单（{activeEvent.orderedDishes.length}）
-              </h3>
-            </div>
-
-            {activeEvent.orderedDishes.length === 0 ? (
-              <div className="py-8 text-center text-sm text-ink-muted">
-                菜单还是空的，点击「去选菜」或把点菜链接发给好友吧。
-              </div>
-            ) : (
-              <div className="flex flex-col gap-2.5">
-                {activeEvent.orderedDishes.map((dish) => {
-                  const recipe = recipeMap.get(dish.recipeId)
-                  const conflict = tabooSummary.find(c => c.recipeId === dish.recipeId)
-                  return (
-                    <div
-                      key={dish.recipeId}
-                      className={`p-3.5 rounded-xl border flex flex-wrap items-center justify-between gap-3 ${
-                        conflict
-                          ? 'bg-red-50/50 border-red-200'
-                          : 'bg-canvas border-border-warm/80'
-                      }`}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <button
-                            type="button"
-                            onClick={() => navigate(`/recipes/${dish.recipeId}`)}
-                            className="text-base font-bold text-ink hover:text-hearth text-left cursor-pointer min-h-0"
-                          >
-                            {recipe?.title || dish.recipeId}
-                          </button>
-                          {conflict && (
-                            <span className="px-2 py-0.5 rounded-md bg-red-100 text-red-700 text-[11px] font-bold">
-                              忌口冲突
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-xs text-ink-muted mt-1 flex flex-wrap items-center gap-2">
-                          <span>点菜人：{dish.orderedBy}</span>
-                          {dish.note && (
-                            <span className="px-2 py-0.5 rounded-md bg-surface border border-border-warm text-ink">
-                              备注：{dish.note}
-                            </span>
-                          )}
-                          {activeEvent.status === 'open' && (
+            {/* Dish lines */}
+            <div className="px-5">
+              <h3 className="sr-only">本场菜单（{activeEvent.orderedDishes.length}）</h3>
+              {activeEvent.orderedDishes.length === 0 ? (
+                <p className="py-10 text-center text-sm text-ink-muted m-0">
+                  菜单还是空的。去菜本里选几道，或者先把点菜链接发到群里。
+                </p>
+              ) : (
+                <ul className="list-none m-0 p-0">
+                  {activeEvent.orderedDishes.map((dish) => {
+                    const recipe = recipeMap.get(dish.recipeId)
+                    const conflict = tabooSummary.find(c => c.recipeId === dish.recipeId)
+                    const editable = activeEvent.status === 'open'
+                    return (
+                      <li
+                        key={dish.recipeId}
+                        className="py-3.5 border-b border-line last:border-b-0 flex items-center gap-3"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 flex-wrap">
                             <button
                               type="button"
-                              onClick={() => {
-                                setEditingNoteId(dish.recipeId)
-                                setOrdererDraft(dish.orderedBy)
-                                setNoteDraft(dish.note || '')
-                              }}
-                              className="text-hearth hover:underline cursor-pointer min-h-0"
+                              onClick={() => navigate(`/recipes/${dish.recipeId}`)}
+                              className={`font-display text-[1.3125rem] leading-tight text-left cursor-pointer min-h-0 hover:text-rim ${
+                                conflict ? 'text-chili' : 'text-ink'
+                              }`}
                             >
-                              改备注
+                              {recipe?.title || dish.recipeId}
                             </button>
-                          )}
+                            {conflict && (
+                              <span className="inline-flex items-center gap-1 text-[0.6875rem] font-bold text-chili">
+                                <AlertTriangle className="w-3 h-3" aria-hidden="true" />
+                                忌口
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[0.8125rem] text-ink-muted mt-0.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                            <span>{dish.orderedBy} 点的</span>
+                            {dish.note && <span className="text-ink">“{dish.note}”</span>}
+                            {editable && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingNoteId(dish.recipeId)
+                                  setOrdererDraft(dish.orderedBy)
+                                  setNoteDraft(dish.note || '')
+                                }}
+                                className="text-rim font-semibold cursor-pointer min-h-0 hover:underline"
+                              >
+                                {dish.note ? '改备注' : '加备注'}
+                              </button>
+                            )}
+                          </div>
                         </div>
-                      </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
-                        <div className="inline-flex items-center gap-1 bg-surface border border-border-warm rounded-xl p-0.5">
+                        <div className="flex items-center shrink-0 rounded-full border-[1.5px] border-line">
                           <button
                             type="button"
-                            disabled={activeEvent.status !== 'open' || (dish.portions || 1) <= 1}
+                            disabled={!editable || (dish.portions || 1) <= 1}
                             onClick={() => void adjustDishPortions(dish.recipeId, -1)}
                             aria-label="减少份数"
-                            className="w-7 h-7 rounded-lg flex items-center justify-center text-ink disabled:opacity-35 cursor-pointer min-h-0"
+                            className="w-9 h-9 min-h-0 rounded-full flex items-center justify-center text-ink disabled:opacity-30 cursor-pointer hover:bg-surface-subtle"
                           >
                             <Minus className="w-3.5 h-3.5" aria-hidden="true" />
                           </button>
-                          <span className="px-2 text-xs font-bold tabular-nums text-ink">
-                            ×{dish.portions || 1}份
+                          <span className="min-w-8 text-center font-display text-lg leading-none tabular-nums text-ink" aria-label={`${dish.portions || 1} 份`}>
+                            ×{dish.portions || 1}
                           </span>
                           <button
                             type="button"
-                            disabled={activeEvent.status !== 'open'}
+                            disabled={!editable}
                             onClick={() => void adjustDishPortions(dish.recipeId, 1)}
                             aria-label="增加份数"
-                            className="w-7 h-7 rounded-lg flex items-center justify-center text-ink disabled:opacity-35 cursor-pointer min-h-0"
+                            className="w-9 h-9 min-h-0 rounded-full flex items-center justify-center text-ink disabled:opacity-30 cursor-pointer hover:bg-surface-subtle"
                           >
                             <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                           </button>
                         </div>
 
-                        {activeEvent.status === 'open' && (
+                        {editable && (
                           <button
                             type="button"
                             onClick={() => void removeDishFromEvent(dish.recipeId)}
-                            aria-label="移出菜单"
-                            className="w-8 h-8 rounded-lg text-ink-muted hover:text-red-600 hover:bg-red-50 flex items-center justify-center cursor-pointer"
+                            aria-label={`移出菜单：${recipe?.title || ''}`}
+                            className="icon-btn !w-9 !h-9 -mr-2 text-ink-muted hover:!text-chili"
                           >
-                            <Trash2 className="w-4 h-4" aria-hidden="true" />
+                            <X className="w-4 h-4" aria-hidden="true" />
                           </button>
                         )}
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-          </section>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </div>
 
-          {/* Archived history */}
-          {archivedEvents.length > 0 && (
-            <section className="bg-surface rounded-2xl p-4 border border-border-warm">
-              <h3 className="text-sm font-bold text-ink-muted m-0 mb-2.5">
-                历史归档饭局（{archivedEvents.length}）
-              </h3>
-              <div className="flex flex-col gap-2">
-                {archivedEvents.map(evt => (
-                  <div
-                    key={evt.id}
-                    className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-canvas border border-border-warm/70 text-sm"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => void selectEvent(evt.id)}
-                      className="text-left font-semibold text-ink hover:text-hearth cursor-pointer min-h-0"
-                    >
-                      {evt.title}{' '}
-                      <span className="text-xs text-ink-muted font-normal tabular-nums">
-                        {evt.mealDate} · {evt.orderedDishes.length} 道
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void cloneEventAsNew(evt.id).then(() => toast('已复刻为新饭局', 'success'))}
-                      className="px-2.5 py-1 rounded-lg bg-hearth-tint text-hearth text-xs font-semibold cursor-pointer min-h-0"
-                    >
-                      复刻一局
-                    </button>
-                  </div>
-                ))}
+            {/* Slip foot: status controls */}
+            <footer className="px-5 py-3 bg-surface-subtle border-t border-line flex flex-wrap items-center gap-x-1 gap-y-1">
+              {activeEvent.status === 'open' && (
+                <button
+                  type="button"
+                  onClick={() => void setEventStatus(activeEvent.id, 'locked')}
+                  className="btn btn-sm !px-3 text-ink hover:text-amber-shelf"
+                >
+                  <Lock className="w-4 h-4" aria-hidden="true" />
+                  截单
+                </button>
+              )}
+              {activeEvent.status === 'locked' && (
+                <button
+                  type="button"
+                  onClick={() => void setEventStatus(activeEvent.id, 'open')}
+                  className="btn btn-sm !px-3 text-glaze"
+                >
+                  <Unlock className="w-4 h-4" aria-hidden="true" />
+                  重新开放点菜
+                </button>
+              )}
+              {activeEvent.status !== 'done' && (
+                <button
+                  type="button"
+                  onClick={() => void setEventStatus(activeEvent.id, 'done')}
+                  className="btn btn-sm !px-3 text-ink"
+                >
+                  <Archive className="w-4 h-4" aria-hidden="true" />
+                  归档
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteId(activeEvent.id)}
+                className="btn btn-sm !px-3 text-chili ml-auto"
+              >
+                <Trash2 className="w-4 h-4" aria-hidden="true" />
+                删除饭局
+              </button>
+            </footer>
+          </article>
+
+          {/* Next steps */}
+          <aside className="lg:col-span-4 lg:sticky lg:top-4 flex flex-col gap-5">
+            <section aria-labelledby="share-heading">
+              <h2 id="share-heading" className="text-base font-bold text-ink m-0 mb-1">发到微信群</h2>
+              <p className="text-[0.8125rem] text-ink-muted m-0 mb-3">朋友点开链接就能点菜，不用安装。</p>
+              <div className="grid grid-cols-2 lg:grid-cols-1 gap-2">
+                <button type="button" onClick={() => void handleCopyInviteLink()} className="btn btn-primary">
+                  <Link2 className="w-4 h-4" aria-hidden="true" />
+                  复制点菜链接
+                </button>
+                <button type="button" onClick={() => void handleCopyShareText()} className="btn btn-quiet">
+                  <Copy className="w-4 h-4" aria-hidden="true" />
+                  复制邀请文案
+                </button>
               </div>
             </section>
-          )}
+
+            <section aria-labelledby="next-heading">
+              <h2 id="next-heading" className="text-base font-bold text-ink m-0 mb-3">接下来</h2>
+              <div className="grid grid-cols-2 lg:grid-cols-1 gap-2">
+                <button
+                  type="button"
+                  onClick={() => navigate('/events/match')}
+                  disabled={activeEvent.status !== 'open'}
+                  className="btn btn-quiet"
+                >
+                  <UtensilsCrossed className="w-4 h-4" aria-hidden="true" />
+                  去选菜
+                </button>
+                <button type="button" onClick={handleGenerateShopping} className="btn btn-glaze">
+                  <ShoppingBasket className="w-4 h-4" aria-hidden="true" />
+                  生成买菜清单
+                </button>
+              </div>
+            </section>
+
+            {archivedEvents.length > 0 && (
+              <section aria-labelledby="archive-heading">
+                <h2 id="archive-heading" className="text-base font-bold text-ink m-0 mb-1 tabular-nums">
+                  办过的饭局
+                </h2>
+                <ul className="list-none m-0 p-0">
+                  {archivedEvents.map(evt => (
+                    <li key={evt.id} className="flex items-center justify-between gap-2 py-2.5 border-b border-line last:border-b-0">
+                      <button
+                        type="button"
+                        onClick={() => void selectEvent(evt.id)}
+                        className="text-left min-w-0 cursor-pointer min-h-0"
+                      >
+                        <span className="block font-semibold text-ink truncate hover:text-rim">{evt.title}</span>
+                        <span className="block text-xs text-ink-muted tabular-nums">
+                          {formatMealDate(evt.mealDate)}，{evt.orderedDishes.length} 道菜
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void cloneEventAsNew(evt.id).then(() => toast('已按这桌菜新建饭局', 'success'))}
+                        className="btn btn-sm btn-quiet shrink-0"
+                      >
+                        再办一次
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </aside>
         </div>
       )}
+
+      <ModalDialog
+        open={Boolean(confirmDeleteId)}
+        title="删除这场饭局？"
+        onClose={() => setConfirmDeleteId(null)}
+        maxWidthClass="max-w-sm"
+      >
+        <div className="flex flex-col gap-4">
+          <p className="text-[0.9375rem] text-ink m-0">点过的菜和朋友的附议都会一起删除，不能恢复。</p>
+          <div className="grid grid-cols-2 gap-2.5">
+            <button type="button" autoFocus onClick={() => setConfirmDeleteId(null)} className="btn btn-quiet">
+              取消
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (confirmDeleteId) void deleteEvent(confirmDeleteId)
+                setConfirmDeleteId(null)
+                toast('饭局已删除')
+              }}
+              className="btn btn-danger"
+            >
+              删除饭局
+            </button>
+          </div>
+        </div>
+      </ModalDialog>
 
       {/* Create Event Modal */}
       <ModalDialog
         open={createOpen}
-        title="新建一场饭局"
+        title="新饭局"
         onClose={() => setCreateOpen(false)}
         maxWidthClass="max-w-sm"
       >
@@ -454,38 +459,41 @@ export default function EventsPage() {
           className="flex flex-col gap-4"
         >
           <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-semibold text-ink-muted">饭局主题</label>
+            <label htmlFor="new-event-title" className="text-sm font-semibold text-ink">叫什么</label>
             <input
+              id="new-event-title"
               type="text"
               value={newTitle}
               onChange={e => setNewTitle(e.target.value)}
-              placeholder="饭局名称"
+              placeholder="比如：周六老同学小聚"
               autoFocus
-              className="w-full px-3.5 py-2.5 rounded-xl bg-surface-subtle border border-border-warm text-sm text-ink focus:outline-none focus:border-hearth"
+              className="field"
             />
           </div>
 
           <div className="flex items-center justify-between gap-3">
             <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-semibold text-ink-muted">聚餐日期</label>
+              <span className="text-sm font-semibold text-ink">哪天吃</span>
               <MealDatePicker value={newDate} onChange={setNewDate} />
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-semibold text-ink-muted">预计人数</label>
-              <div className="inline-flex items-center gap-2 bg-surface-subtle border border-border-warm rounded-xl px-2 py-1">
+              <span className="text-sm font-semibold text-ink">几个人</span>
+              <div className="inline-flex items-center rounded-full border-[1.5px] border-line bg-surface">
                 <button
                   type="button"
                   onClick={() => setNewGuests(g => Math.max(1, g - 1))}
-                  className="w-7 h-7 rounded-lg bg-surface text-ink flex items-center justify-center cursor-pointer min-h-0"
+                  aria-label="少一个人"
+                  className="w-10 h-10 rounded-full text-ink flex items-center justify-center cursor-pointer hover:bg-surface-subtle"
                 >
                   <Minus className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
-                <span className="text-sm font-bold tabular-nums w-8 text-center">{newGuests}</span>
+                <span className="font-display text-xl leading-none tabular-nums w-8 text-center" aria-live="polite">{newGuests}</span>
                 <button
                   type="button"
                   onClick={() => setNewGuests(g => Math.min(30, g + 1))}
-                  className="w-7 h-7 rounded-lg bg-surface text-ink flex items-center justify-center cursor-pointer min-h-0"
+                  aria-label="多一个人"
+                  className="w-10 h-10 rounded-full text-ink flex items-center justify-center cursor-pointer hover:bg-surface-subtle"
                 >
                   <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
@@ -493,11 +501,8 @@ export default function EventsPage() {
             </div>
           </div>
 
-          <button
-            type="submit"
-            className="w-full py-2.5 rounded-xl bg-hearth text-white font-bold text-sm cursor-pointer"
-          >
-            创建饭局
+          <button type="submit" className="btn btn-primary w-full">
+            新建饭局
           </button>
         </form>
       </ModalDialog>
@@ -505,7 +510,7 @@ export default function EventsPage() {
       {/* Edit dish note modal */}
       <ModalDialog
         open={Boolean(editingNoteId)}
-        title="修改点菜备注"
+        title="点菜备注"
         onClose={() => setEditingNoteId(null)}
         maxWidthClass="max-w-sm"
       >
@@ -518,7 +523,7 @@ export default function EventsPage() {
                 note: noteDraft,
               })
               setEditingNoteId(null)
-              toast('备注已更新', 'success')
+              toast('备注已保存', 'success')
             }
           }}
           className="flex flex-col gap-3"
@@ -527,22 +532,21 @@ export default function EventsPage() {
             type="text"
             value={ordererDraft}
             onChange={e => setOrdererDraft(e.target.value)}
-            placeholder="点菜人"
-            className="w-full px-3.5 py-2.5 rounded-xl bg-surface-subtle border border-border-warm text-sm text-ink"
+            placeholder="谁点的"
+            aria-label="点菜人"
+            className="field"
           />
           <input
             type="text"
             value={noteDraft}
             onChange={e => setNoteDraft(e.target.value)}
-            placeholder="口味要求或备注"
+            placeholder="口味要求，比如少辣"
+            aria-label="备注"
             autoFocus
-            className="w-full px-3.5 py-2.5 rounded-xl bg-surface-subtle border border-border-warm text-sm text-ink"
+            className="field"
           />
-          <button
-            type="submit"
-            className="w-full py-2.5 rounded-xl bg-hearth text-white font-bold text-sm cursor-pointer"
-          >
-            保存
+          <button type="submit" className="btn btn-primary w-full">
+            保存备注
           </button>
         </form>
       </ModalDialog>

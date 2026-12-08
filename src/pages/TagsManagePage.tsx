@@ -23,36 +23,36 @@ import { useRecipeStore } from '@/stores/recipeStore'
 import { toast } from '@/stores/toastStore'
 
 function SortableTagRow({ tag, onRemove }: { tag: string; onRemove: () => void }) {
-  const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: tag })
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: tag })
   const style = { transform: CSS.Transform.toString(transform), transition }
 
   return (
-    <div
+    <li
       ref={setNodeRef}
       style={style}
-      className="bg-surface rounded-xl px-3.5 py-2.5 border border-border-warm flex items-center justify-between gap-2"
+      className={`relative flex items-center gap-1 pl-1 pr-1 py-0.5 bg-surface first:rounded-t-[9px] last:rounded-b-[9px] ${
+        isDragging ? 'z-10 rounded-lg ring-2 ring-rim' : 'border-b border-line last:border-b-0'
+      }`}
     >
-      <div className="flex items-center gap-2.5">
-        <button
-          type="button"
-          {...attributes}
-          {...listeners}
-          aria-label={`拖动排序 ${tag}`}
-          className="w-8 h-8 rounded-lg flex items-center justify-center text-ink-muted hover:bg-surface-subtle cursor-grab touch-none"
-        >
-          <GripVertical className="w-4 h-4" aria-hidden="true" />
-        </button>
-        <span className="text-sm font-semibold text-ink">{tag}</span>
-      </div>
+      <button
+        type="button"
+        {...attributes}
+        {...listeners}
+        aria-label={`拖动排序 ${tag}`}
+        className="icon-btn shrink-0 text-ink-muted cursor-grab active:cursor-grabbing touch-none"
+      >
+        <GripVertical className="w-[18px] h-[18px]" aria-hidden="true" />
+      </button>
+      <span className="flex-1 min-w-0 truncate text-[0.9375rem] font-semibold text-ink">{tag}</span>
       <button
         type="button"
         onClick={onRemove}
         aria-label={`删除分类 ${tag}`}
-        className="w-8 h-8 rounded-lg text-ink-muted hover:text-red-600 hover:bg-red-50 flex items-center justify-center cursor-pointer"
+        className="icon-btn shrink-0 text-ink-muted hover:!text-chili hover:!bg-chili-tint"
       >
-        <Trash2 className="w-4 h-4" aria-hidden="true" />
+        <Trash2 className="w-[18px] h-[18px]" aria-hidden="true" />
       </button>
-    </div>
+    </li>
   )
 }
 
@@ -100,74 +100,92 @@ export default function TagsManagePage() {
   return (
     <AppShell hideNav>
       <div className="max-w-xl mx-auto pb-12">
-        <div className="flex items-center justify-between gap-2 mb-4">
-          <button
-            type="button"
-            onClick={() => navigate(-1)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-surface border border-border-warm text-sm font-semibold text-ink cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-            <span>分类管理</span>
+        <div className="flex items-center gap-1 -mx-2 mb-1">
+          <button type="button" onClick={() => navigate(-1)} aria-label="返回" className="icon-btn">
+            <ArrowLeft className="w-5 h-5" aria-hidden="true" />
           </button>
-          <span className="text-xs text-ink-muted tabular-nums">共 {managedTags.length} 个分类</span>
         </div>
+        <header className="flex items-baseline justify-between gap-3 mb-6">
+          <h1 className="font-display text-[2rem] leading-none text-rim m-0">分类</h1>
+          <span className="text-sm text-ink-muted tabular-nums">共 {managedTags.length} 个</span>
+        </header>
 
-        <section className="bg-surface rounded-2xl p-4 border border-border-warm mb-4 flex flex-col gap-3">
-          <div className="flex flex-wrap gap-1.5">
-            {INGREDIENT_EMOJI_PALETTE.map(em => (
-              <button
-                key={em}
-                type="button"
-                onClick={() => setPickedEmoji(em)}
-                className={`w-9 h-9 rounded-xl text-lg flex items-center justify-center border cursor-pointer ${
-                  pickedEmoji === em
-                    ? 'bg-hearth-tint border-hearth'
-                    : 'bg-surface-subtle border-transparent'
-                }`}
-              >
-                {em}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex items-center gap-2">
-            <span className="w-10 h-10 rounded-xl bg-surface-subtle border border-border-warm flex items-center justify-center text-lg shrink-0">
+        <section aria-labelledby="new-tag-heading" className="mb-8">
+          <h2 id="new-tag-heading" className="text-base font-bold text-ink m-0 mb-3">
+            新建分类
+          </h2>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              void handleAdd()
+            }}
+            className="flex items-center gap-2"
+          >
+            <span
+              className="w-11 h-11 rounded-lg bg-surface border-[1.5px] border-line flex items-center justify-center text-xl shrink-0"
+              aria-hidden="true"
+            >
               {pickedEmoji}
             </span>
             <input
               type="text"
               value={tagName}
               onChange={e => setTagName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') void handleAdd()
-              }}
-              placeholder="输入新分类名"
-              className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-surface-subtle border border-border-warm text-sm text-ink focus:outline-none focus:border-hearth"
+              placeholder="分类名，如：海鲜"
+              aria-label="分类名"
+              className="field flex-1 min-w-0"
             />
-            <button
-              type="button"
-              onClick={() => void handleAdd()}
-              className="px-3.5 h-10 rounded-xl bg-hearth text-white text-sm font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
-            >
+            <button type="submit" className="btn btn-primary shrink-0">
               <Plus className="w-4 h-4" aria-hidden="true" />
-              <span>新增</span>
+              添加
             </button>
+          </form>
+
+          <div className="text-sm text-ink-muted mt-4 mb-2">选一个图标</div>
+          <div role="group" aria-label="分类图标" className="flex flex-wrap gap-1.5">
+            {INGREDIENT_EMOJI_PALETTE.map(em => (
+              <button
+                key={em}
+                type="button"
+                onClick={() => setPickedEmoji(em)}
+                aria-pressed={pickedEmoji === em}
+                aria-label={`图标 ${em}`}
+                className={`w-11 h-11 rounded-full text-xl flex items-center justify-center border-[1.5px] cursor-pointer transition-colors ${
+                  pickedEmoji === em
+                    ? 'bg-rim-tint border-rim'
+                    : 'bg-surface border-transparent hover:border-line'
+                }`}
+              >
+                {em}
+              </button>
+            ))}
           </div>
         </section>
 
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-          <SortableContext items={managedTags} strategy={verticalListSortingStrategy}>
-            <div className="flex flex-col gap-2">
-              {managedTags.map(tag => (
-                <SortableTagRow
-                  key={tag}
-                  tag={tag}
-                  onRemove={() => void removeManagedTag(tag)}
-                />
-              ))}
-            </div>
-          </SortableContext>
-        </DndContext>
+        <section aria-labelledby="tag-order-heading">
+          <h2 id="tag-order-heading" className="text-base font-bold text-ink m-0">
+            排序
+          </h2>
+          <p className="text-sm text-ink-muted mt-1 mb-3">按住左边的把手上下拖，菜本里的分类按这个顺序显示。</p>
+
+          {managedTags.length === 0 ? (
+            <p className="text-sm text-ink-muted m-0">还没有分类。在上面建一个，比如「猪肉」或「素菜」。</p>
+          ) : (
+            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+              <SortableContext items={managedTags} strategy={verticalListSortingStrategy}>
+                <ul className="panel list-none m-0 p-0">
+                  {managedTags.map(tag => (
+                    <SortableTagRow
+                      key={tag}
+                      tag={tag}
+                      onRemove={() => void removeManagedTag(tag)}
+                    />
+                  ))}
+                </ul>
+              </SortableContext>
+            </DndContext>
+          )}
+        </section>
       </div>
     </AppShell>
   )

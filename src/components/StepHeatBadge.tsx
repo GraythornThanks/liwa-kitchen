@@ -5,6 +5,10 @@ interface StepHeatBadgeProps {
   inline?: boolean
 }
 
+/**
+ * Heat is drawn as fire intensity: 大火 = solid chili, 中火 = chili outline,
+ * 小火 = amber ember, 关火 = grey. Flame count echoes the stove dial.
+ */
 export default function StepHeatBadge({ heat, inline = false }: StepHeatBadgeProps) {
   const value = (heat || '').trim()
   if (!value) return null
@@ -14,23 +18,29 @@ export default function StepHeatBadge({ heat, inline = false }: StepHeatBadgePro
   const isLow = value === '小火' || value === '中小火'
 
   const toneClass = isOff
-    ? 'bg-stone-100 text-stone-700 border-stone-300'
+    ? 'bg-surface-subtle text-ink-muted border-line'
     : isHigh
-      ? 'bg-red-50 text-red-700 border-red-200'
+      ? 'bg-chili text-white border-chili'
       : isLow
-        ? 'bg-amber-50 text-amber-800 border-amber-200'
-        : 'bg-hearth-tint text-hearth border-hearth/25'
+        ? 'bg-amber-tint text-amber-shelf border-amber-shelf/30'
+        : 'bg-chili-tint text-chili border-chili/35'
+
+  const flames = isOff ? 0 : isHigh ? 3 : isLow ? 1 : 2
 
   return (
     <span
-      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-xs font-bold whitespace-nowrap align-baseline ${toneClass} ${
+      className={`inline-flex items-center gap-1 pl-1.5 pr-2 py-px rounded-full border-[1.5px] text-[0.8em] font-bold whitespace-nowrap align-[0.1em] ${toneClass} ${
         inline ? 'mr-1.5' : ''
       }`}
     >
       {isOff ? (
         <Power className="w-3 h-3 shrink-0" aria-hidden="true" />
       ) : (
-        <Flame className="w-3 h-3 shrink-0" aria-hidden="true" />
+        <span className="inline-flex -space-x-1" aria-hidden="true">
+          {Array.from({ length: flames }, (_, i) => (
+            <Flame key={i} className="w-3 h-3 shrink-0 fill-current" />
+          ))}
+        </span>
       )}
       <span>{value}</span>
     </span>

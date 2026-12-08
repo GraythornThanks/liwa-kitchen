@@ -3,16 +3,16 @@ import { useNavigate } from 'react-router-dom'
 import {
   Check,
   ChevronDown,
-  ChevronUp,
   Copy,
   Flame,
   Minus,
+  Package,
   PackageCheck,
   Pencil,
   Plus,
   RefreshCw,
   Refrigerator,
-  ShoppingBasket,
+  Snowflake,
   Trash2,
   X,
 } from 'lucide-react'
@@ -25,6 +25,13 @@ import { toast } from '@/stores/toastStore'
 import type { ShoppingItem, StorageZone } from '@/types/domain'
 
 const ZONES: StorageZone[] = ['冷藏', '冷冻', '常温']
+
+/** Each zone gets its own shelf colour + icon so the three compartments read apart at a glance. */
+const ZONE_META: Record<StorageZone, { icon: typeof Refrigerator; rule: string; tint: string; text: string }> = {
+  冷藏: { icon: Refrigerator, rule: 'border-t-rim', tint: 'bg-rim-tint', text: 'text-rim' },
+  冷冻: { icon: Snowflake, rule: 'border-t-rim-deep', tint: 'bg-rim-tint', text: 'text-rim-deep' },
+  常温: { icon: Package, rule: 'border-t-amber-shelf', tint: 'bg-amber-tint', text: 'text-amber-shelf' },
+}
 
 export default function KitchenPage() {
   const navigate = useNavigate()
@@ -119,38 +126,52 @@ export default function KitchenPage() {
     toast('已更新并记住该食材分区', 'success')
   }
 
+  const segBtn = (active: boolean) =>
+    `inline-flex items-center justify-center gap-1.5 px-3 min-[380px]:px-4 rounded-full text-[0.9375rem] font-semibold cursor-pointer transition-colors ${
+      active ? 'bg-rim text-white' : 'text-ink-muted hover:text-ink'
+    }`
+  const segCount = (active: boolean) =>
+    `min-w-5 px-1.5 rounded-full text-xs font-bold tabular-nums leading-5 text-center ${
+      active ? 'bg-white/20 text-white' : 'bg-surface-subtle text-ink-muted'
+    }`
+
   return (
     <AppShell>
-      {/* Mode switcher */}
-      <div className="flex items-center justify-between gap-2 mb-4">
-        <div className="grid grid-cols-2 bg-surface border border-border-warm rounded-2xl p-1 flex-1 max-w-md">
+      {/* Masthead + two-segment switch */}
+      <header className="flex items-center justify-between gap-3 pt-1 mb-4">
+        <h1 className="font-display text-[1.75rem] min-[380px]:text-[2rem] leading-none whitespace-nowrap text-rim m-0 lg:text-[2.25rem]">
+          {tab === 'shopping' ? '买菜清单' : '冰箱'}
+        </h1>
+        <div
+          role="group"
+          aria-label="切换清单和冰箱"
+          className="inline-flex p-1 gap-0.5 rounded-full bg-surface border border-line shrink-0"
+        >
           <button
             type="button"
+            aria-pressed={tab === 'shopping'}
             onClick={() => setTab('shopping')}
-            className={`py-2 rounded-xl text-sm font-bold flex items-center justify-center gap-1.5 cursor-pointer tabular-nums ${
-              tab === 'shopping' ? 'bg-hearth text-white' : 'text-ink-muted hover:text-ink'
-            }`}
+            className={segBtn(tab === 'shopping')}
           >
-            <ShoppingBasket className="w-4 h-4" aria-hidden="true" />
-            <span>清单 ({activeShoppingCount})</span>
+            <span>清单</span>
+            <span className={segCount(tab === 'shopping')}>{activeShoppingCount}</span>
           </button>
           <button
             type="button"
+            aria-pressed={tab === 'fridge'}
             onClick={() => setTab('fridge')}
-            className={`py-2 rounded-xl text-sm font-bold flex items-center justify-center gap-1.5 cursor-pointer tabular-nums ${
-              tab === 'fridge' ? 'bg-hearth text-white' : 'text-ink-muted hover:text-ink'
-            }`}
+            className={segBtn(tab === 'fridge')}
           >
-            <Refrigerator className="w-4 h-4" aria-hidden="true" />
-            <span>冰箱 ({fridgeItems.length})</span>
+            <span>冰箱</span>
+            <span className={segCount(tab === 'fridge')}>{fridgeItems.length}</span>
           </button>
         </div>
-      </div>
+      </header>
 
       {tab === 'shopping' ? (
-        <div className="flex flex-col gap-4">
-          {/* Quick add & misc presets */}
-          <section className="bg-surface rounded-2xl p-4 border border-border-warm flex flex-col gap-3">
+        <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_19rem] lg:gap-8 lg:items-start">
+          {/* Tools: quick add, presets, list actions */}
+          <aside className="flex flex-col gap-3 lg:col-start-2 lg:row-start-1 lg:sticky lg:top-4">
             <div className="flex items-center gap-2">
               <input
                 type="text"
@@ -159,59 +180,71 @@ export default function KitchenPage() {
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') handleAddMisc()
                 }}
-                placeholder="随手添项"
-                className="flex-1 min-w-0 px-3.5 py-2 rounded-xl bg-surface-subtle border border-border-warm text-sm text-ink focus:outline-none focus:border-hearth"
+                placeholder="随手添一样，比如葱"
+                aria-label="添加一项到清单"
+                className="field !rounded-full flex-1 min-w-0"
               />
               <button
                 type="button"
                 onClick={handleAddMisc}
                 aria-label="添加到清单"
-                className="w-10 h-10 rounded-xl bg-hearth text-white flex items-center justify-center shrink-0 cursor-pointer"
+                className="btn btn-primary shrink-0 !px-4"
               >
-                <Plus className="w-5 h-5" aria-hidden="true" />
+                <Plus className="w-4 h-4" aria-hidden="true" />
+                <span>添加</span>
               </button>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5">
-              {quickMiscItems.map(item => (
-                <div
-                  key={item}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface-subtle border border-border-warm text-xs font-semibold text-ink"
-                >
+            <div role="group" aria-label="常买的东西，点一下加入清单" className="flex flex-wrap items-center gap-1.5">
+              {quickMiscItems.map(item =>
+                editingMiscPresets ? (
+                  <span key={item} className="chip !pr-1 !cursor-default">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        addManualShoppingItem(item)
+                        toast(`已添加：${item}`)
+                      }}
+                      className="cursor-pointer min-h-0"
+                    >
+                      + {item}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void removeQuickMiscOption(item)}
+                      aria-label={`移除快捷项 ${item}`}
+                      className="w-7 h-7 min-h-0 rounded-full inline-flex items-center justify-center text-chili hover:bg-chili-tint cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  </span>
+                ) : (
                   <button
+                    key={item}
                     type="button"
                     onClick={() => {
                       addManualShoppingItem(item)
                       toast(`已添加：${item}`)
                     }}
-                    className="cursor-pointer min-h-0"
+                    className="chip"
                   >
                     + {item}
                   </button>
-                  {editingMiscPresets && (
-                    <button
-                      type="button"
-                      onClick={() => void removeQuickMiscOption(item)}
-                      aria-label={`移除快捷项 ${item}`}
-                      className="text-red-500 cursor-pointer min-h-0 ml-0.5"
-                    >
-                      <X className="w-3 h-3" aria-hidden="true" />
-                    </button>
-                  )}
-                </div>
-              ))}
+                ),
+              )}
               <button
                 type="button"
+                aria-pressed={editingMiscPresets}
                 onClick={() => setEditingMiscPresets(v => !v)}
-                className="px-2.5 py-1 rounded-full text-xs text-ink-muted hover:text-hearth inline-flex items-center gap-1 cursor-pointer min-h-0"
+                className="chip !border-dashed !bg-transparent !text-ink-muted hover:!text-rim"
               >
-                <Pencil className="w-3 h-3" aria-hidden="true" />
-                <span>{editingMiscPresets ? '完成' : '编辑'}</span>
+                <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{editingMiscPresets ? '完成' : '编辑常买'}</span>
               </button>
             </div>
 
             {editingMiscPresets && (
-              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border-warm">
+              <div className="flex flex-wrap items-center gap-2">
                 <input
                   type="text"
                   value={newMiscPreset}
@@ -222,8 +255,9 @@ export default function KitchenPage() {
                       setNewMiscPreset('')
                     }
                   }}
-                  placeholder="新增快捷项"
-                  className="flex-1 min-w-32 px-3 py-1.5 rounded-lg bg-surface-subtle border border-border-warm text-xs text-ink"
+                  placeholder="新增常买的东西"
+                  aria-label="新增常买的东西"
+                  className="field flex-1 min-w-36"
                 />
                 <button
                   type="button"
@@ -233,22 +267,21 @@ export default function KitchenPage() {
                       setNewMiscPreset('')
                     }
                   }}
-                  className="px-3 py-1.5 rounded-lg bg-hearth text-white text-xs font-semibold cursor-pointer min-h-0"
+                  className="btn btn-quiet btn-sm"
                 >
                   添加
                 </button>
                 <button
                   type="button"
                   onClick={() => void resetDefaultQuickMisc()}
-                  className="px-2.5 py-1.5 rounded-lg bg-surface-subtle text-ink-muted text-xs cursor-pointer min-h-0"
+                  className="btn btn-sm text-ink-muted hover:text-rim"
                 >
                   恢复默认
                 </button>
               </div>
             )}
 
-            {/* Quick action bar */}
-            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border-warm">
+            <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-line">
               {activeEvent && (
                 <button
                   type="button"
@@ -256,7 +289,8 @@ export default function KitchenPage() {
                     rebuildShoppingFromEvent(activeEvent.id)
                     toast(`已按「${activeEvent.title}」重算清单`, 'success')
                   }}
-                  className="px-3 py-1.5 rounded-xl bg-hearth-tint text-hearth text-xs font-semibold inline-flex items-center gap-1 cursor-pointer min-h-0"
+                  title={`按「${activeEvent.title}」的菜重新算一遍`}
+                  className="btn btn-quiet btn-sm"
                 >
                   <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>从饭局重算</span>
@@ -266,208 +300,233 @@ export default function KitchenPage() {
                 type="button"
                 onClick={async () => {
                   const ok = await deviceAdapter.copyText(buildShoppingShareText())
-                  toast(ok ? '清单已复制，可发微信' : '复制失败', ok ? 'success' : 'error')
+                  toast(ok ? '清单已复制，可发微信' : '复制失败，请长按清单手动复制', ok ? 'success' : 'error')
                 }}
-                className="px-3 py-1.5 rounded-xl bg-surface-subtle border border-border-warm text-ink text-xs font-semibold inline-flex items-center gap-1 cursor-pointer min-h-0"
+                className="btn btn-quiet btn-sm"
               >
                 <Copy className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>复制清单</span>
               </button>
-              {checkedShoppingCount > 0 && (
-                <>
+            </div>
+          </aside>
+
+          {/* The list */}
+          <div className="flex flex-col gap-6 lg:col-start-1 lg:row-start-1 min-w-0">
+            {groupedShopping.length === 0 ? (
+              <div className="panel px-6 py-10 text-center flex flex-col items-center gap-3">
+                <p className="m-0 text-base font-bold text-ink">清单是空的</p>
+                <p className="m-0 max-w-xs text-sm text-ink-muted">在上面随手添一样，或者按饭局点的菜一键算好。</p>
+                {activeEvent && (
                   <button
                     type="button"
                     onClick={() => {
-                      const res = restockCheckedToFridge()
-                      toast(
-                        `已入库 ${res.addedCount} 项到冰箱${res.skippedMisc > 0 ? `（跳过 ${res.skippedMisc} 项日用品）` : ''}`,
-                        'success',
-                      )
+                      rebuildShoppingFromEvent(activeEvent.id)
+                      toast(`已按「${activeEvent.title}」重算清单`, 'success')
                     }}
-                    className="px-3 py-1.5 rounded-xl bg-sage text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer min-h-0"
+                    className="btn btn-primary mt-1"
                   >
-                    <PackageCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>已购入库 ({checkedShoppingCount})</span>
+                    按饭局算清单
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => clearCheckedShoppingItems()}
-                    className="px-3 py-1.5 rounded-xl bg-surface-subtle text-ink-muted text-xs font-semibold cursor-pointer min-h-0"
-                  >
-                    清已勾
-                  </button>
-                </>
-              )}
-            </div>
-          </section>
-
-          {/* Grouped shopping aisles */}
-          {groupedShopping.length === 0 ? (
-            <div className="bg-surface border border-border-warm rounded-2xl p-8 text-center text-sm text-ink-muted">
-              当前没有待买项，可从饭局一键生成或在上方随手添项。
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {groupedShopping.map(group => (
-                <section
-                  key={group.category}
-                  className="bg-surface rounded-2xl p-4 border border-border-warm flex flex-col gap-2.5"
-                >
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-sm font-bold text-ink m-0">{group.category}</h2>
-                    <span className="text-xs text-ink-muted tabular-nums">
-                      {group.items.length} 项
-                    </span>
-                  </div>
-
-                  <div className="flex flex-col gap-2">
-                    {group.items.map(item => (
-                      <div
-                        key={item.id}
-                        className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 transition-opacity ${
-                          item.checked
-                            ? 'bg-surface-subtle/60 border-border-warm/50 opacity-60'
-                            : 'bg-canvas border-border-warm/80'
-                        }`}
+                )}
+              </div>
+            ) : (
+              <section aria-label="要买的东西" className="panel overflow-hidden">
+                {checkedShoppingCount > 0 && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-glaze-tint border-b border-line">
+                    <p className="m-0 text-sm font-semibold text-glaze tabular-nums">
+                      已买 {checkedShoppingCount} 样
+                    </p>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => clearCheckedShoppingItems()}
+                        className="btn btn-sm text-ink-muted hover:text-ink"
                       >
-                        <button
-                          type="button"
-                          onClick={() => toggleShoppingCheck(item.id)}
-                          className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer min-h-0"
+                        清掉已买
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const res = restockCheckedToFridge()
+                          toast(
+                            `已入库 ${res.addedCount} 项到冰箱${res.skippedMisc > 0 ? `（跳过 ${res.skippedMisc} 项日用品）` : ''}`,
+                            'success',
+                          )
+                        }}
+                        className="btn btn-glaze btn-sm"
+                      >
+                        <PackageCheck className="w-4 h-4" aria-hidden="true" />
+                        <span className="tabular-nums">已购入库 {checkedShoppingCount}</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {groupedShopping.map((group, gi) => (
+                  <section key={group.category} className={gi > 0 ? 'border-t border-line' : ''}>
+                    <div className="flex items-baseline justify-between gap-2 px-4 pt-3.5 pb-1">
+                      <h2 className="m-0 text-sm font-bold text-rim">{group.category}</h2>
+                      <span className="text-xs text-ink-muted tabular-nums">{group.items.length} 样</span>
+                    </div>
+
+                    <ul className="m-0 p-0 list-none">
+                      {group.items.map(item => (
+                        <li
+                          key={item.id}
+                          className="flex items-center gap-1.5 pl-2 pr-1.5 sm:pr-3 py-1 border-b border-line/70 last:border-b-0"
                         >
-                          <span
-                            className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${
-                              item.checked
-                                ? 'bg-sage border-sage text-white'
-                                : 'bg-surface border-border-warm'
+                          <div className="min-w-[4.5rem] min-[380px]:min-w-[5.5rem] flex-1">
+                            <button
+                              type="button"
+                              data-shot="check"
+                              aria-pressed={item.checked}
+                              onClick={() => toggleShoppingCheck(item.id)}
+                              className="group flex items-center gap-2.5 w-full min-h-11 px-1 text-left cursor-pointer rounded-lg"
+                            >
+                              <span
+                                className={`w-7 h-7 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${
+                                  item.checked
+                                    ? 'bg-glaze border-glaze text-white'
+                                    : 'bg-surface border-line group-hover:border-glaze'
+                                }`}
+                              >
+                                {item.checked && <Check className="w-4 h-4" strokeWidth={3} aria-hidden="true" />}
+                              </span>
+                              <span
+                                className={`min-w-0 text-[0.9375rem] font-semibold leading-snug ${
+                                  item.checked ? 'line-through decoration-2 text-ink-muted/80' : 'text-ink'
+                                }`}
+                              >
+                                {item.standardName}
+                              </span>
+                            </button>
+                            {(item.sources.length > 0 || item.inFridgeHint) && (
+                              <div
+                                className={`-mt-1.5 pb-1 pl-[2.625rem] text-xs leading-snug truncate ${
+                                  item.checked ? 'text-ink-muted/70' : 'text-ink-muted'
+                                }`}
+                              >
+                                {item.sources.length > 0 && <span>{item.sources.join('、')}</span>}
+                                {item.inFridgeHint && (
+                                  <span className="ml-1.5 font-semibold text-glaze">{item.inFridgeHint}</span>
+                                )}
+                              </div>
+                            )}
+                          </div>
+
+                          <div
+                            className={`flex items-center shrink-0 rounded-full border border-line bg-surface ${
+                              item.checked ? 'opacity-50' : ''
                             }`}
                           >
-                            {item.checked && <Check className="w-3.5 h-3.5" aria-hidden="true" />}
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            <div
-                              className={`text-sm font-semibold ${
-                                item.checked ? 'line-through text-ink-muted' : 'text-ink'
-                              }`}
+                            <button
+                              type="button"
+                              onClick={() => adjustShoppingItemAmount(item.id, -1)}
+                              aria-label={`${item.standardName} 减量`}
+                              className="w-9 h-9 min-h-0 rounded-full flex items-center justify-center text-ink-muted hover:text-rim cursor-pointer"
                             >
-                              {item.standardName}
-                            </div>
-                            <div className="text-[11px] text-ink-muted truncate">
-                              {item.sources.join('、')}
-                              {item.inFridgeHint ? ` · ${item.inFridgeHint}` : ''}
-                            </div>
+                              <Minus className="w-3.5 h-3.5" aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingShopItem(item)
+                                setEditItemAmount(item.displayAmount)
+                                setEditItemZone(group.category)
+                              }}
+                              title="改数量或分区"
+                              className="min-w-10 max-w-[4rem] min-[380px]:max-w-[6.5rem] h-9 min-h-0 px-1 text-sm font-bold tabular-nums text-ink text-center truncate hover:text-rim cursor-pointer"
+                            >
+                              {item.displayAmount}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => adjustShoppingItemAmount(item.id, 1)}
+                              aria-label={`${item.standardName} 加量`}
+                              className="w-9 h-9 min-h-0 rounded-full flex items-center justify-center text-ink-muted hover:text-rim cursor-pointer"
+                            >
+                              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                            </button>
                           </div>
-                        </button>
-
-                        <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => adjustShoppingItemAmount(item.id, -1)}
-                            aria-label="减量"
-                            className="w-7 h-7 rounded-lg bg-surface border border-border-warm flex items-center justify-center text-ink cursor-pointer min-h-0"
-                          >
-                            <Minus className="w-3 h-3" aria-hidden="true" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingShopItem(item)
-                              setEditItemAmount(item.displayAmount)
-                              setEditItemZone(group.category)
-                            }}
-                            className="px-2 py-1 rounded-lg bg-surface border border-border-warm text-xs font-bold tabular-nums text-ink hover:border-hearth cursor-pointer min-h-0"
-                          >
-                            {item.displayAmount}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => adjustShoppingItemAmount(item.id, 1)}
-                            aria-label="加量"
-                            className="w-7 h-7 rounded-lg bg-surface border border-border-warm flex items-center justify-center text-ink cursor-pointer min-h-0"
-                          >
-                            <Plus className="w-3 h-3" aria-hidden="true" />
-                          </button>
                           <button
                             type="button"
                             onClick={() => removeShoppingItem(item.id)}
-                            aria-label="移除该项"
-                            className="w-7 h-7 rounded-lg text-ink-muted hover:text-red-600 flex items-center justify-center cursor-pointer min-h-0"
+                            aria-label={`从清单移除 ${item.standardName}`}
+                            className="icon-btn !w-10 shrink-0 text-ink-muted hover:!text-chili"
                           >
-                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                            <Trash2 className="w-4 h-4" aria-hidden="true" />
                           </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              ))}
-            </div>
-          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ))}
+              </section>
+            )}
 
-          {/* Folded staples */}
-          {stapleItems.length > 0 && (
-            <section className="bg-surface rounded-2xl border border-border-warm overflow-hidden">
-              <button
-                type="button"
-                onClick={() => setShowStaples(v => !v)}
-                className="w-full px-4 py-3 flex items-center justify-between text-left cursor-pointer"
-              >
-                <span className="text-sm font-bold text-ink-muted tabular-nums">
-                  家中常备调料（已自动折叠 {stapleItems.length} 项）
-                </span>
-                {showStaples ? (
-                  <ChevronUp className="w-4 h-4 text-ink-muted" aria-hidden="true" />
-                ) : (
-                  <ChevronDown className="w-4 h-4 text-ink-muted" aria-hidden="true" />
+            {/* Folded staples: the seasoning shelf */}
+            {stapleItems.length > 0 && (
+              <section>
+                <button
+                  type="button"
+                  aria-expanded={showStaples}
+                  onClick={() => setShowStaples(v => !v)}
+                  className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
+                >
+                  <span className="flex items-baseline gap-2">
+                    <span className="text-base font-bold text-ink">家里常备的调料</span>
+                    <span className="text-sm text-ink-muted tabular-nums">{stapleItems.length} 样，默认不买</span>
+                  </span>
+                  <ChevronDown
+                    className={`w-5 h-5 text-ink-muted transition-transform ${showStaples ? 'rotate-180' : ''}`}
+                    aria-hidden="true"
+                  />
+                </button>
+                {showStaples && (
+                  <div className="mt-2">
+                    <p className="m-0 mb-3 text-sm text-ink-muted">哪样用完了，点一下就加回清单。</p>
+                    <div className="shelf">
+                      {stapleItems.map(item => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            promoteStapleToBuy(item.id)
+                            toast(`已将「${item.standardName}」移回待买清单`)
+                          }}
+                          className="shelf-item inline-flex items-center gap-1 font-medium cursor-pointer hover:bg-amber-shelf hover:text-white transition-colors"
+                        >
+                          <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>补买{item.standardName}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 )}
-              </button>
-              {showStaples && (
-                <div className="px-4 pb-4 flex flex-wrap gap-2 border-t border-border-warm pt-3">
-                  {stapleItems.map(item => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => {
-                        promoteStapleToBuy(item.id)
-                        toast(`已将「${item.standardName}」移回待买清单`)
-                      }}
-                      className="px-3 py-1 rounded-full bg-surface-subtle border border-border-warm text-xs font-medium text-ink hover:border-hearth cursor-pointer min-h-0"
-                    >
-                      + 缺货补买：{item.standardName}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </section>
-          )}
+              </section>
+            )}
+          </div>
         </div>
       ) : (
         /* Fridge Tab */
-        <div className="flex flex-col gap-4">
-          <section className="bg-surface rounded-2xl p-4 border border-border-warm flex flex-col gap-3">
+        <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_19rem] lg:gap-8 lg:items-start">
+          {/* Tools: choose zone, type or tap to stock */}
+          <aside className="flex flex-col gap-3 lg:col-start-2 lg:row-start-1 lg:sticky lg:top-4">
             <div className="flex items-center justify-between gap-2">
-              <div className="inline-flex bg-surface-subtle rounded-xl p-0.5 border border-border-warm">
+              <div role="group" aria-label="放进哪一层" className="flex items-center gap-1.5">
+                <span className="text-sm font-semibold text-ink-muted mr-0.5">放进</span>
                 {ZONES.map(z => (
                   <button
                     key={z}
                     type="button"
+                    aria-pressed={selectedZone === z}
                     onClick={() => setSelectedZone(z)}
-                    className={`px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer min-h-0 ${
-                      selectedZone === z ? 'bg-surface text-hearth shadow-xs' : 'text-ink-muted'
-                    }`}
+                    className="chip"
                   >
                     {z}
                   </button>
                 ))}
               </div>
-              <button
-                type="button"
-                onClick={() => setEditingFridgePresets(v => !v)}
-                className="text-xs text-ink-muted hover:text-hearth inline-flex items-center gap-1 cursor-pointer min-h-0"
-              >
-                <Pencil className="w-3 h-3" aria-hidden="true" />
-                <span>{editingFridgePresets ? '完成编辑' : '编辑常用'}</span>
-              </button>
             </div>
 
             <div className="flex items-center gap-2">
@@ -481,8 +540,9 @@ export default function KitchenPage() {
                     setFridgeInput('')
                   }
                 }}
-                placeholder={`入库至${selectedZone}`}
-                className="flex-1 min-w-0 px-3.5 py-2 rounded-xl bg-surface-subtle border border-border-warm text-sm text-ink focus:outline-none focus:border-hearth"
+                placeholder={`放进${selectedZone}的食材`}
+                aria-label={`入库至${selectedZone}`}
+                className="field !rounded-full flex-1 min-w-0"
               />
               <button
                 type="button"
@@ -493,53 +553,61 @@ export default function KitchenPage() {
                   }
                 }}
                 aria-label="入库"
-                className="w-10 h-10 rounded-xl bg-hearth text-white flex items-center justify-center shrink-0 cursor-pointer"
+                className="btn btn-primary shrink-0 !px-4"
               >
-                <Plus className="w-5 h-5" aria-hidden="true" />
+                <Plus className="w-4 h-4" aria-hidden="true" />
+                <span>入库</span>
               </button>
             </div>
 
-            {/* Editable quick fridge chips for current zone */}
-            <div className="flex flex-wrap gap-1.5">
-              {(quickFridgePicks[selectedZone] || []).map((name) => {
-                const stocked = fridgeNameSet.has(name)
-                return (
-                  <div
-                    key={name}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold border ${
-                      stocked
-                        ? 'bg-sage-tint border-sage/35 text-sage'
-                        : 'bg-surface-subtle border-border-warm text-ink'
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const action = toggleQuickFridgeChip(name, selectedZone)
-                        toast(action === 'added' ? `已入库：${name}` : `已消耗移除：${name}`)
-                      }}
-                      className="cursor-pointer min-h-0"
-                    >
-                      {stocked ? '✓ ' : '+ '}
-                      {name}
-                    </button>
-                    {editingFridgePresets && (
+            <div>
+              <p className="m-0 mb-2 text-sm text-ink-muted">
+                常放{selectedZone}的，点一下入库，再点一下算用完。
+              </p>
+              <div role="group" aria-label={`${selectedZone}常用食材`} className="flex flex-wrap gap-1.5">
+                {(quickFridgePicks[selectedZone] || []).map((name) => {
+                  const stocked = fridgeNameSet.has(name)
+                  const stockedCls = stocked ? '!bg-glaze-tint !border-glaze/40 !text-glaze font-semibold' : ''
+                  const onTap = () => {
+                    const action = toggleQuickFridgeChip(name, selectedZone)
+                    toast(action === 'added' ? `已入库：${name}` : `已消耗移除：${name}`)
+                  }
+                  return editingFridgePresets ? (
+                    <span key={name} className={`chip !pr-1 !cursor-default ${stockedCls}`}>
+                      <button type="button" onClick={onTap} className="cursor-pointer min-h-0">
+                        {stocked ? '✓ ' : '+ '}
+                        {name}
+                      </button>
                       <button
                         type="button"
                         onClick={() => void removeQuickFridgePick(selectedZone, name)}
                         aria-label={`移除常用项 ${name}`}
-                        className="text-red-500 cursor-pointer min-h-0 ml-0.5"
+                        className="w-7 h-7 min-h-0 rounded-full inline-flex items-center justify-center text-chili hover:bg-chili-tint cursor-pointer"
                       >
-                        <X className="w-3 h-3" aria-hidden="true" />
+                        <X className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
-                    )}
-                  </div>
-                )
-              })}
+                    </span>
+                  ) : (
+                    <button key={name} type="button" onClick={onTap} className={`chip ${stockedCls}`}>
+                      {stocked ? '✓ ' : '+ '}
+                      {name}
+                    </button>
+                  )
+                })}
+                <button
+                  type="button"
+                  aria-pressed={editingFridgePresets}
+                  onClick={() => setEditingFridgePresets(v => !v)}
+                  className="chip !border-dashed !bg-transparent !text-ink-muted hover:!text-rim"
+                >
+                  <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{editingFridgePresets ? '完成' : '编辑常用'}</span>
+                </button>
+              </div>
             </div>
 
             {editingFridgePresets && (
-              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border-warm">
+              <div className="flex flex-wrap items-center gap-2">
                 <input
                   type="text"
                   value={newFridgePreset}
@@ -551,7 +619,8 @@ export default function KitchenPage() {
                     }
                   }}
                   placeholder={`新增${selectedZone}常用项`}
-                  className="flex-1 min-w-32 px-3 py-1.5 rounded-lg bg-surface-subtle border border-border-warm text-xs text-ink"
+                  aria-label={`新增${selectedZone}常用项`}
+                  className="field flex-1 min-w-36"
                 />
                 <button
                   type="button"
@@ -561,151 +630,152 @@ export default function KitchenPage() {
                       setNewFridgePreset('')
                     }
                   }}
-                  className="px-3 py-1.5 rounded-lg bg-hearth text-white text-xs font-semibold cursor-pointer min-h-0"
+                  className="btn btn-quiet btn-sm"
                 >
                   添加
                 </button>
                 <button
                   type="button"
                   onClick={() => void resetDefaultQuickFridgePicks(selectedZone)}
-                  className="px-2.5 py-1.5 rounded-lg bg-surface-subtle text-ink-muted text-xs cursor-pointer min-h-0"
+                  className="btn btn-sm text-ink-muted hover:text-rim"
                 >
                   恢复默认
                 </button>
               </div>
             )}
-          </section>
+          </aside>
 
-          {/* Stocked items by zone */}
-          {fridgeItems.length === 0 ? (
-            <div className="bg-surface border border-border-warm rounded-2xl p-8 text-center text-sm text-ink-muted">
-              冰箱还是空的，点选上方常用胶囊即可快速入库。
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="flex flex-col gap-8 lg:col-start-1 lg:row-start-1 min-w-0">
+            {/* Three compartments */}
+            <div className="flex flex-col gap-3">
+              {fridgeItems.length === 0 && (
+                <p className="m-0 text-sm text-ink-muted">
+                  冰箱是空的。点上面的常用食材，一下就能放进去。
+                </p>
+              )}
               {ZONES.map((z) => {
                 const items = fridgeItems.filter(f => (f.zone || '冷藏') === z)
-                if (items.length === 0) return null
+                const meta = ZONE_META[z]
+                const ZoneIcon = meta.icon
+                const nextZone = ZONES[(ZONES.indexOf(z) + 1) % ZONES.length]
                 return (
-                  <section
-                    key={z}
-                    className="bg-surface rounded-2xl p-4 border border-border-warm flex flex-col gap-2"
-                  >
-                    <h3 className="text-sm font-bold text-ink m-0 tabular-nums">
-                      {z}（{items.length}）
-                    </h3>
-                    {items.map(item => (
-                      <div
-                        key={item.id}
-                        className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 ${
-                          item.urgent
-                            ? 'bg-red-50/70 border-red-200'
-                            : 'bg-canvas border-border-warm/80'
-                        }`}
-                      >
-                        <div className="min-w-0">
-                          <div className="text-sm font-semibold text-ink flex items-center gap-1.5">
-                            <span>{item.standardName}</span>
-                            {item.note && (
-                              <span className="text-xs font-normal text-ink-muted">
-                                {item.note}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => toggleFridgeUrgent(item.id)}
-                            aria-label="标记临期急吃"
-                            className={`px-2 py-1 rounded-lg text-[11px] font-semibold cursor-pointer min-h-0 ${
-                              item.urgent
-                                ? 'bg-red-600 text-white'
-                                : 'bg-surface border border-border-warm text-ink-muted'
+                  <section key={z} aria-label={z} className={`panel overflow-hidden border-t-4 ${meta.rule}`}>
+                    <div className="flex items-center justify-between gap-2 px-4 pt-3 pb-2">
+                      <h2 className="m-0 flex items-center gap-2 text-base font-bold text-ink">
+                        <span className={`w-7 h-7 rounded-full flex items-center justify-center ${meta.tint} ${meta.text}`}>
+                          <ZoneIcon className="w-4 h-4" aria-hidden="true" />
+                        </span>
+                        {z}
+                      </h2>
+                      <span className="text-sm text-ink-muted tabular-nums">
+                        {items.length > 0 ? `${items.length} 样` : '空着'}
+                      </span>
+                    </div>
+
+                    {items.length > 0 && (
+                      <ul className="m-0 p-0 list-none border-t border-line">
+                        {items.map(item => (
+                          <li
+                            key={item.id}
+                            className={`flex items-center gap-2 pl-4 pr-1.5 sm:pr-3 py-1.5 border-b border-line/70 last:border-b-0 ${
+                              item.urgent ? 'bg-chili-tint/60' : ''
                             }`}
                           >
-                            急吃
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const nextZone = ZONES[(ZONES.indexOf(z) + 1) % ZONES.length]
-                              updateFridgeItemMeta(item.id, { zone: nextZone })
-                            }}
-                            className="px-2 py-1 rounded-lg bg-surface border border-border-warm text-[11px] text-ink-muted cursor-pointer min-h-0"
-                          >
-                            换区
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => removeFridgeItem(item.id)}
-                            aria-label="消耗移除"
-                            className="w-7 h-7 rounded-lg text-ink-muted hover:text-red-600 flex items-center justify-center cursor-pointer min-h-0"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
+                            <div className="min-w-0 flex-1 flex items-baseline gap-2 flex-wrap">
+                              <span className="text-[0.9375rem] font-semibold text-ink">{item.standardName}</span>
+                              {item.note && <span className="text-xs text-ink-muted">{item.note}</span>}
+                            </div>
+                            <button
+                              type="button"
+                              aria-pressed={Boolean(item.urgent)}
+                              onClick={() => toggleFridgeUrgent(item.id)}
+                              aria-label="标记临期急吃"
+                              title={item.urgent ? '取消临期标记' : '标记为临期，优先吃掉'}
+                              className={`inline-flex items-center gap-1 h-8 min-h-0 px-2.5 rounded-full text-[0.8125rem] font-semibold border-[1.5px] cursor-pointer shrink-0 ${
+                                item.urgent
+                                  ? 'bg-chili border-chili text-white'
+                                  : 'border-line text-ink-muted hover:border-chili hover:text-chili'
+                              }`}
+                            >
+                              <Flame className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>临期</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => updateFridgeItemMeta(item.id, { zone: nextZone })}
+                              className="h-8 min-h-0 px-2.5 rounded-full text-[0.8125rem] font-semibold text-ink-muted hover:text-rim cursor-pointer shrink-0"
+                            >
+                              挪到{nextZone}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => removeFridgeItem(item.id)}
+                              aria-label={`${item.standardName} 用完了，移除`}
+                              className="icon-btn !w-10 shrink-0 text-ink-muted hover:!text-chili"
+                            >
+                              <Trash2 className="w-4 h-4" aria-hidden="true" />
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </section>
                 )
               })}
             </div>
-          )}
 
-          {/* Fridge recipe recommendations */}
-          <section className="bg-surface rounded-2xl p-4 border border-border-warm">
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="text-base font-bold text-ink m-0 tabular-nums">
-                冰箱可做菜谱（{fridgeMatches.length}）
-              </h2>
-            </div>
+            {/* Fridge recipe recommendations */}
+            <section>
+              <div className="flex items-baseline justify-between gap-2 mb-2">
+                <h2 className="text-base font-bold text-ink m-0">用冰箱里的能做</h2>
+                <span className="text-sm text-ink-muted tabular-nums">{fridgeMatches.length} 道</span>
+              </div>
 
-            {fridgeMatches.length === 0 ? (
-              <p className="text-sm text-ink-muted m-0">
-                暂未匹配到可做菜谱，往冰箱里多点选几样主料试试。
-              </p>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {fridgeMatches.map(m => (
-                  <div
-                    key={m.recipe.id}
-                    className="p-3.5 rounded-xl bg-canvas border border-border-warm flex flex-col justify-between gap-2"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={() => navigate(`/recipes/${m.recipe.id}`)}
-                        className="text-left text-sm font-bold text-ink hover:text-hearth cursor-pointer min-h-0"
-                      >
-                        {m.recipe.title}
-                      </button>
-                      <span
-                        className={`px-2 py-0.5 rounded-md text-[11px] font-bold shrink-0 ${
-                          m.status === 'ready'
-                            ? 'bg-sage-tint text-sage'
-                            : 'bg-amber-tint text-amber-shelf'
-                        }`}
-                      >
-                        {m.status === 'ready' ? '立即可做' : `缺 ${m.missingMain.length} 味`}
-                      </span>
-                    </div>
+              {fridgeMatches.length === 0 ? (
+                <p className="text-sm text-ink-muted m-0">
+                  还配不出菜。往冰箱里多放几样主料，这里会自动列出能做的菜。
+                </p>
+              ) : (
+                <ul className="panel m-0 p-0 list-none overflow-hidden">
+                  {fridgeMatches.map(m => (
+                    <li
+                      key={m.recipe.id}
+                      className="px-4 py-3 border-b border-line last:border-b-0 flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-4"
+                    >
+                      <div className="min-w-0 flex-1 flex flex-col gap-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/recipes/${m.recipe.id}`)}
+                            className="font-display text-xl leading-tight text-left text-ink hover:text-rim cursor-pointer min-h-0"
+                          >
+                            {m.recipe.title}
+                          </button>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-xs font-bold shrink-0 ${
+                              m.status === 'ready'
+                                ? 'bg-glaze-tint text-glaze'
+                                : 'bg-amber-tint text-amber-shelf'
+                            }`}
+                          >
+                            {m.status === 'ready' ? '现在就能做' : `缺 ${m.missingMain.length} 样`}
+                          </span>
+                          {m.usesExpiringSoon && (
+                            <span className="inline-flex items-center gap-0.5 text-xs font-bold text-chili">
+                              <Flame className="w-3.5 h-3.5" aria-hidden="true" />
+                              先吃临期的
+                            </span>
+                          )}
+                        </div>
+                        <p className="m-0 text-sm text-ink-muted">
+                          <span>有{m.matchedMain.join('、')}</span>
+                          {m.missingMain.length > 0 && (
+                            <span className="text-amber-shelf">，还缺{m.missingMain.join('、')}</span>
+                          )}
+                        </p>
+                      </div>
 
-                    <div className="text-xs text-ink-muted">
-                      已有：{m.matchedMain.join('、')}
-                      {m.usesExpiringSoon && (
-                        <span className="ml-1.5 inline-flex items-center gap-0.5 text-red-600 font-semibold">
-                          <Flame className="w-3 h-3" aria-hidden="true" />
-                          优先清临期
-                        </span>
-                      )}
-                    </div>
-
-                    {m.missingMain.length > 0 && (
-                      <div className="flex items-center justify-between gap-2 pt-1">
-                        <span className="text-xs text-amber-shelf truncate">
-                          还缺：{m.missingMain.join('、')}
-                        </span>
+                      {m.missingMain.length > 0 && (
                         <button
                           type="button"
                           onClick={() => {
@@ -715,17 +785,18 @@ export default function KitchenPage() {
                             )
                             toast(`已将 ${added || m.missingMain.length} 项缺料加入买菜清单`, 'success')
                           }}
-                          className="px-2.5 py-1 rounded-lg bg-hearth-tint text-hearth text-xs font-semibold shrink-0 cursor-pointer min-h-0"
+                          className="btn btn-quiet btn-sm self-start sm:self-center shrink-0"
                         >
-                          补缺料
+                          <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>缺料加入清单</span>
                         </button>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </div>
         </div>
       )}
 
@@ -737,32 +808,33 @@ export default function KitchenPage() {
         maxWidthClass="max-w-sm"
       >
         {editingShopItem && (
-          <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-5">
             <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-semibold text-ink-muted">采购数量</label>
+              <label htmlFor="shop-edit-amount" className="text-sm font-semibold text-ink">
+                买多少
+              </label>
               <input
+                id="shop-edit-amount"
                 type="text"
                 value={editItemAmount}
                 onChange={e => setEditItemAmount(e.target.value)}
-                className="w-full px-3.5 py-2 rounded-xl bg-surface-subtle border border-border-warm text-sm text-ink"
+                className="field tabular-nums"
               />
             </div>
 
-            <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-semibold text-ink-muted">
-                所属采购分区（保存后记住该食材归属）
-              </label>
-              <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-col gap-2">
+              <div>
+                <p className="m-0 text-sm font-semibold text-ink">在哪个区买</p>
+                <p className="m-0 text-xs text-ink-muted">保存后，下次这样食材会自动归到这里。</p>
+              </div>
+              <div role="group" aria-label="采购分区" className="flex flex-wrap gap-1.5">
                 {aisleCategories.map(cat => (
                   <button
                     key={cat}
                     type="button"
+                    aria-pressed={editItemZone === cat}
                     onClick={() => setEditItemZone(cat)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer min-h-0 ${
-                      editItemZone === cat
-                        ? 'bg-hearth text-white border-hearth'
-                        : 'bg-surface-subtle text-ink border-border-warm'
-                    }`}
+                    className="chip"
                   >
                     {cat}
                   </button>
@@ -770,7 +842,7 @@ export default function KitchenPage() {
               </div>
             </div>
 
-            <div className="flex items-center justify-between gap-2 pt-2">
+            <div className="flex items-center justify-between gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => {
@@ -778,14 +850,15 @@ export default function KitchenPage() {
                   setEditingShopItem(null)
                   toast('已折叠为家中常备')
                 }}
-                className="px-3 py-2 rounded-xl bg-surface-subtle text-xs font-semibold text-ink-muted cursor-pointer"
+                title="家里一直有，以后默认不买"
+                className="btn btn-quiet"
               >
-                转为常备
+                设为常备
               </button>
               <button
                 type="button"
                 onClick={() => void handleSaveShopEdit()}
-                className="px-5 py-2 rounded-xl bg-hearth text-white text-sm font-bold cursor-pointer"
+                className="btn btn-primary !px-6"
               >
                 保存
               </button>

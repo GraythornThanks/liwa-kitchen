@@ -15,8 +15,8 @@ export default defineConfig({
         name: '李娃厨房',
         short_name: '李娃厨房',
         description: '私房菜本、备菜分碗跟做与好友聚餐点菜助手',
-        theme_color: '#C84B24',
-        background_color: '#F7F5F0',
+        theme_color: '#1F4C9A',
+        background_color: '#E9EDE6',
         display: 'standalone',
         orientation: 'portrait-primary',
         start_url: '/',
@@ -37,10 +37,20 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,ico}'],
+        // Display-font slices load on demand by unicode-range; cache them as they are used
+        globIgnores: ['**/zcool-*'],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//],
         runtimeCaching: [
+          {
+            urlPattern: /\/assets\/zcool-.*\.woff2?$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'display-font',
+              expiration: { maxEntries: 120, maxAgeSeconds: 60 * 60 * 24 * 365 },
+            },
+          },
           {
             urlPattern: /^https:\/\/cookbook-d6gsehp09c929ba9c\.service\.tcloudbase\.com\/.*/i,
             handler: 'NetworkFirst',

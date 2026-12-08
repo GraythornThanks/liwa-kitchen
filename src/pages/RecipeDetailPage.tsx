@@ -3,7 +3,6 @@ import { useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
   Check,
-  Flame,
   Pencil,
   Play,
   Star,
@@ -14,6 +13,7 @@ import {
 import AppShell from '@/components/AppShell'
 import ModalDialog from '@/components/ModalDialog'
 import StepHeatBadge from '@/components/StepHeatBadge'
+import { Bowl, SeasoningShelf, isSeasoningBatch } from '@/components/Bowls'
 import { countPrepBowls } from '@/core/parser'
 import { buildStepSegments } from '@/core/timerTokens'
 import { useAuthStore } from '@/stores/authStore'
@@ -46,14 +46,6 @@ export default function RecipeDetailPage() {
     recipe && activeEvent?.orderedDishes.some(d => d.recipeId === recipe.id),
   )
 
-  const badgeMinWidth = useMemo(() => {
-    const maxLen = batches.reduce((max, b, idx) => {
-      const text = b.name || `碗 ${idx + 1}`
-      return Math.max(max, text.replace(/\s+/g, '').length + (text.includes(' ') ? 0.5 : 0))
-    }, 2)
-    return `${(Math.min(Math.max(maxLen, 2), 6) + 1.4).toFixed(2)}em`
-  }, [batches])
-
   if (!recipe) {
     return (
       <AppShell hideNav>
@@ -62,7 +54,7 @@ export default function RecipeDetailPage() {
           <button
             type="button"
             onClick={() => navigate('/')}
-            className="px-4 py-2 rounded-xl bg-hearth text-white text-sm font-semibold cursor-pointer"
+            className="btn btn-primary"
           >
             返回菜本
           </button>
@@ -89,175 +81,139 @@ export default function RecipeDetailPage() {
   const handleDelete = async () => {
     await removeRecipe(recipe.id)
     setConfirmDeleteOpen(false)
-    toast(`已移除「${recipe.title}」`)
+    toast(`已删除「${recipe.title}」`)
     navigate('/')
   }
+
+  const prepBatches = batches.filter(b => !isSeasoningBatch(b))
+  const seasoningBatches = batches.filter(isSeasoningBatch)
 
   return (
     <AppShell hideNav currentRecipeId={recipe.id}>
       <div className="pb-28">
         {/* Top bar */}
-        <div className="flex items-center justify-between gap-2 mb-4">
-          <button
-            type="button"
-            onClick={() => navigate(-1)}
-            aria-label="返回"
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-surface border border-border-warm text-sm font-semibold text-ink hover:border-hearth/40 cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-            <span>返回</span>
+        <div className="flex items-center justify-between gap-2 -mx-2 mb-2">
+          <button type="button" onClick={() => navigate(-1)} aria-label="返回" className="icon-btn">
+            <ArrowLeft className="w-5 h-5" aria-hidden="true" />
           </button>
 
           {role === 'owner' && (
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center">
               <button
                 type="button"
                 onClick={() => void toggleSignature(recipe.id)}
                 aria-label={recipe.isSignature ? '取消招牌' : '设为招牌'}
-                className={`w-10 h-10 rounded-xl border flex items-center justify-center cursor-pointer ${
-                  recipe.isSignature
-                    ? 'bg-amber-tint border-amber-300 text-amber-600'
-                    : 'bg-surface border-border-warm text-ink-muted hover:text-amber-600'
-                }`}
+                aria-pressed={recipe.isSignature}
+                className={`icon-btn ${recipe.isSignature ? 'text-chili' : ''}`}
               >
-                <Star
-                  className={`w-4.5 h-4.5 ${recipe.isSignature ? 'fill-amber-500' : ''}`}
-                  aria-hidden="true"
-                />
+                <Star className={`w-5 h-5 ${recipe.isSignature ? 'fill-chili' : ''}`} aria-hidden="true" />
               </button>
               <button
                 type="button"
                 onClick={() => navigate(`/recipes/${recipe.id}/edit`)}
                 aria-label="编辑菜谱"
-                className="w-10 h-10 rounded-xl bg-surface border border-border-warm text-ink flex items-center justify-center hover:border-hearth/50 cursor-pointer"
+                className="icon-btn"
               >
-                <Pencil className="w-4 h-4" aria-hidden="true" />
+                <Pencil className="w-5 h-5" aria-hidden="true" />
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmDeleteOpen(true)}
                 aria-label="删除菜谱"
-                className="w-10 h-10 rounded-xl bg-surface border border-border-warm text-red-600 flex items-center justify-center hover:bg-red-50 cursor-pointer"
+                className="icon-btn hover:!text-chili"
               >
-                <Trash2 className="w-4 h-4" aria-hidden="true" />
+                <Trash2 className="w-5 h-5" aria-hidden="true" />
               </button>
             </div>
           )}
         </div>
 
-        {/* Cover & Header */}
-        <div className="mb-5">
+        {/* Title */}
+        <header className="mb-6">
           {recipe.coverImage && (
             <img
               src={recipe.coverImage}
               alt={recipe.title}
-              className="w-full max-h-72 object-cover rounded-2xl border border-border-warm mb-4"
+              className="w-full max-h-80 object-cover rounded-2xl mb-5"
             />
           )}
-
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-bold text-ink m-0">{recipe.title}</h1>
-            {recipe.isDraft && (
-              <span className="px-2.5 py-0.5 rounded-full bg-amber-tint text-amber-shelf text-xs font-bold">
-                草稿
-              </span>
-            )}
-          </div>
-
-          {recipe.tags.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 mt-2">
-              {recipe.tags.map(tag => (
-                <span
-                  key={tag}
-                  className="px-2.5 py-0.5 rounded-lg bg-surface border border-border-warm text-xs font-medium text-ink-muted"
-                >
-                  {tag}
+          {(recipe.isSignature || recipe.isDraft) && (
+            <div className="flex items-center gap-2 mb-1.5 text-sm font-bold">
+              {recipe.isSignature && (
+                <span className="inline-flex items-center gap-1 text-chili">
+                  <Star className="w-3.5 h-3.5 fill-chili" aria-hidden="true" />
+                  招牌菜
                 </span>
-              ))}
+              )}
+              {recipe.isDraft && (
+                <span className="px-2.5 py-0.5 rounded-full bg-amber-shelf text-white text-xs">草稿</span>
+              )}
             </div>
           )}
-
+          <h1 className="font-display text-[2.5rem] sm:text-[3rem] leading-[1.1] text-ink m-0">
+            {recipe.title}
+          </h1>
+          {recipe.tags.length > 0 && (
+            <p className="mt-2 mb-0 text-sm text-ink-muted">{recipe.tags.join('   ')}</p>
+          )}
           {noteText && (
-            <div className="mt-3 p-3.5 rounded-2xl bg-amber-tint border border-amber-200/80 text-sm text-amber-900 leading-relaxed">
+            <p className="mt-4 mb-0 pl-3.5 border-l-[3px] border-amber-shelf text-[0.9375rem] text-ink leading-relaxed max-w-[38em]">
               {noteText}
-            </div>
+            </p>
           )}
-        </div>
+        </header>
 
-        {/* Desktop side-by-side layout: Prep Bowls on left, Steps on right */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* Bowls Section */}
-          <section className="lg:col-span-5">
-            <div className="flex items-center justify-between px-1 mb-2.5">
-              <h2 className="text-base font-bold text-ink m-0 tabular-nums">
-                {prepBowlCount > 0 ? `用料（${prepBowlCount} 碗）` : '用料'}
-              </h2>
-            </div>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-x-10 gap-y-8 items-start">
+          {/* Bowls on the counter */}
+          <section className="lg:col-span-5 lg:sticky lg:top-4" aria-labelledby="bowls-heading">
+            <h2 id="bowls-heading" className="text-base font-bold text-ink m-0 mb-3 tabular-nums">
+              {prepBowlCount > 0 ? `用料（${prepBowlCount} 碗）` : '用料'}
+            </h2>
 
-            <div className="flex flex-col gap-2.5">
-              {batches.map((batch, bIdx) => {
-                const isSeasoning = batch.name.trim() === '调料'
-                return (
-                  <div
-                    key={batch.id}
-                    className="bg-surface rounded-2xl px-4 py-3.5 border border-border-warm flex items-start gap-3"
-                  >
-                    <div className="shrink-0 pt-0.5 text-sm" style={{ minWidth: badgeMinWidth }}>
-                      <span
-                        className={`inline-block w-full text-center whitespace-nowrap text-sm font-bold px-2.5 py-1 rounded-lg ${
-                          isSeasoning
-                            ? 'bg-amber-tint text-amber-shelf border border-amber-200/80'
-                            : 'bg-hearth-tint text-hearth'
-                        }`}
-                      >
-                        {batch.name || `碗 ${bIdx + 1}`}
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap gap-2 flex-1">
-                      {batch.items.map((line, iIdx) => (
-                        <span
-                          key={`${batch.id}-${iIdx}`}
-                          className="text-sm bg-canvas text-ink px-3 py-1 rounded-lg border border-border-warm/80 leading-relaxed"
-                        >
-                          {line}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
+            {prepBatches.length > 0 && (
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-x-3 gap-y-4 mb-6 items-start">
+                {prepBatches.map(batch => (
+                  <Bowl key={batch.id} batch={batch} index={batches.indexOf(batch)} />
+                ))}
+              </div>
+            )}
+
+            {seasoningBatches.map(batch => (
+              <SeasoningShelf key={batch.id} batch={batch} />
+            ))}
           </section>
 
-          {/* Steps Section */}
-          <section className="lg:col-span-7">
-            <div className="flex items-center justify-between px-1 mb-2.5">
-              <h2 className="text-base font-bold text-ink m-0 tabular-nums">
+          {/* Steps */}
+          <section className="lg:col-span-7" aria-labelledby="steps-heading">
+            <div className="flex items-baseline justify-between gap-3 mb-1">
+              <h2 id="steps-heading" className="text-base font-bold text-ink m-0 tabular-nums">
                 步骤（{recipe.steps.length}）
               </h2>
               <span className="inline-flex items-center gap-1 text-xs text-ink-muted">
-                <Timer className="w-3.5 h-3.5 text-hearth" aria-hidden="true" />
-                点击时间直接倒计时
+                <Timer className="w-3.5 h-3.5 text-rim" aria-hidden="true" />
+                点时间就开始倒计时
               </span>
             </div>
 
             {recipe.steps.length === 0 ? (
-              <div className="bg-surface border border-border-warm rounded-2xl p-6 text-center text-sm text-ink-muted">
-                暂未填写烹饪步骤
-              </div>
+              <p className="py-8 text-center text-sm text-ink-muted">还没写做法。</p>
             ) : (
-              <ol className="list-none m-0 p-0 flex flex-col gap-3">
+              <ol className="list-none m-0 p-0">
                 {recipe.steps.map((step) => {
                   const segments = buildStepSegments(step)
                   return (
                     <li
                       key={step.stepNo}
-                      className="bg-surface rounded-2xl p-4 border border-border-warm flex items-start gap-3"
+                      className="grid grid-cols-[2.25rem_1fr] gap-x-3 py-4 border-b border-line last:border-b-0"
                     >
-                      <span className="w-7 h-7 rounded-full bg-hearth text-white text-sm font-bold tabular-nums flex items-center justify-center shrink-0 mt-0.5">
+                      <span
+                        aria-hidden="true"
+                        className="font-display text-[2rem] leading-none text-rim tabular-nums text-right pt-0.5"
+                      >
                         {step.stepNo}
                       </span>
-                      <div className="flex-1 text-base text-ink leading-relaxed">
+                      <div className="text-[1.0625rem] text-ink leading-[1.75] max-w-[34em]">
+                        <span className="sr-only">第 {step.stepNo} 步：</span>
                         <StepHeatBadge heat={step.heat} inline />
                         {segments.map((seg) => {
                           if (seg.type === 'text') {
@@ -287,7 +243,7 @@ export default function RecipeDetailPage() {
                               }
                               className={`time-chip ${stateClass}`}
                             >
-                              <Timer className="w-3 h-3" aria-hidden="true" />
+                              <Timer className="w-3.5 h-3.5" aria-hidden="true" />
                               <span>
                                 {running ? formatClock(running.remainingSec) : seg.label}
                               </span>
@@ -304,21 +260,21 @@ export default function RecipeDetailPage() {
         </div>
       </div>
 
-      {/* Fixed Bottom CTA bar */}
-      <div className="fixed bottom-0 left-0 right-0 z-30 bg-surface/95 backdrop-blur-md border-t border-border-warm safe-bottom-bar">
-        <div className="max-w-3xl mx-auto px-3 py-2 flex items-center gap-2.5">
+      {/* Bottom action bar */}
+      <div className="fixed bottom-0 left-0 right-0 z-30 bg-surface border-t border-line safe-bottom-bar">
+        <div className="max-w-3xl mx-auto px-3 py-2.5 flex items-center gap-2.5">
           {recipe.isDraft && role === 'owner' ? (
             <button
               type="button"
               onClick={async () => {
                 const ok = await markRecipeCompleted(recipe.id)
                 if (ok) {
-                  toast('已移入正式菜谱', 'success')
+                  toast('已转为正式菜谱', 'success')
                 } else {
-                  toast('请先补充至少 1 步做法', 'error')
+                  toast('至少写 1 步做法，才能转为正式菜谱', 'error')
                 }
               }}
-              className="flex-1 py-3 rounded-xl bg-sage text-white font-bold text-sm flex items-center justify-center gap-1.5 cursor-pointer"
+              className="btn btn-glaze flex-1 !min-h-12"
             >
               <Check className="w-4 h-4" aria-hidden="true" />
               <span>转为正式菜谱</span>
@@ -329,24 +285,26 @@ export default function RecipeDetailPage() {
                 <button
                   type="button"
                   onClick={() => void handleOrder()}
-                  className={`flex-1 py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 border cursor-pointer ${
-                    isOrdered
-                      ? 'bg-sage-tint text-sage border-sage/30'
-                      : 'bg-surface-subtle text-ink border-border-warm hover:border-hearth/40'
+                  className={`btn flex-1 !min-h-12 ${
+                    isOrdered ? 'bg-glaze-tint text-glaze border-glaze/30' : 'btn-quiet'
                   }`}
                 >
-                  <UtensilsCrossed className="w-4 h-4" aria-hidden="true" />
-                  <span>{isOrdered ? '已在菜单 · 查看饭局' : '加入本场饭局'}</span>
+                  {isOrdered ? (
+                    <Check className="w-4 h-4" aria-hidden="true" />
+                  ) : (
+                    <UtensilsCrossed className="w-4 h-4" aria-hidden="true" />
+                  )}
+                  <span>{isOrdered ? '已点，去看饭局' : '加入饭局'}</span>
                 </button>
               )}
               {recipe.steps.length > 0 && (
                 <button
                   type="button"
                   onClick={() => navigate(`/recipes/${recipe.id}/cook`)}
-                  className="flex-1 py-3 rounded-xl bg-hearth hover:bg-hearth-hover text-white font-bold text-sm flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
+                  className="btn btn-primary flex-1 !min-h-12"
                 >
                   <Play className="w-4 h-4 fill-white" aria-hidden="true" />
-                  <span>跟做模式</span>
+                  <span>开始跟做</span>
                 </button>
               )}
             </>
@@ -356,29 +314,20 @@ export default function RecipeDetailPage() {
 
       <ModalDialog
         open={confirmDeleteOpen}
-        title="移除菜谱"
+        title="删除这道菜？"
         onClose={() => setConfirmDeleteOpen(false)}
         maxWidthClass="max-w-sm"
       >
         <div className="flex flex-col gap-4">
-          <p className="text-sm text-ink m-0">
-            确定从菜本中永久移除「<strong>{recipe.title}</strong>」吗？
+          <p className="text-[0.9375rem] text-ink m-0">
+            「<strong>{recipe.title}</strong>」会从菜本里删除，删除后不能恢复。
           </p>
-          <div className="flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setConfirmDeleteOpen(false)}
-              autoFocus
-              className="px-4 py-2 rounded-xl bg-surface-subtle text-sm font-semibold text-ink cursor-pointer"
-            >
+          <div className="grid grid-cols-2 gap-2.5">
+            <button type="button" onClick={() => setConfirmDeleteOpen(false)} autoFocus className="btn btn-quiet">
               取消
             </button>
-            <button
-              type="button"
-              onClick={() => void handleDelete()}
-              className="px-4 py-2 rounded-xl bg-red-600 text-white text-sm font-semibold cursor-pointer"
-            >
-              确认移除
+            <button type="button" onClick={() => void handleDelete()} className="btn btn-danger">
+              删除菜谱
             </button>
           </div>
         </div>

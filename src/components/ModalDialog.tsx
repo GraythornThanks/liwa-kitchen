@@ -24,6 +24,13 @@ export default function ModalDialog({
     if (!dialog) return
     if (open && !dialog.open) {
       dialog.showModal()
+      // showModal() focuses the first focusable (the close button). Move focus to the
+      // first field, or else the first action in the body, so typing can start at once.
+      const body = dialog.querySelector('[data-dialog-body]')
+      const target = body?.querySelector<HTMLElement>(
+        'input:not([type="hidden"]):not([disabled]), textarea, select, button:not([disabled])',
+      )
+      target?.focus()
     } else if (!open && dialog.open) {
       dialog.close()
     }
@@ -77,23 +84,24 @@ export default function ModalDialog({
       {...({ closedby: 'any' } as Record<string, string>)}
       aria-labelledby={titleId}
       onClose={handleClose}
-      className={`${maxWidthClass} rounded-2xl shadow-2xl`}
+      className={`sheet ${maxWidthClass}`}
     >
-      <div className="bg-surface border border-border-warm rounded-2xl overflow-hidden flex flex-col max-h-[85dvh]">
-        <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-border-warm">
-          <h1 id={titleId} className="text-base font-bold text-ink m-0">
+      <div className="bg-surface rounded-t-[1.25rem] sm:rounded-2xl overflow-hidden flex flex-col max-h-[88dvh] shadow-[0_-8px_40px_rgba(16,28,56,0.25)] sm:shadow-[0_20px_60px_rgba(16,28,56,0.3)]">
+        <div aria-hidden="true" className="sm:hidden mx-auto mt-2.5 h-1 w-10 rounded-full bg-line" />
+        <div className="flex items-center justify-between gap-3 pl-5 pr-3 pt-3 sm:pt-4 pb-1">
+          <h1 id={titleId} className="font-display text-[1.375rem] text-ink m-0 leading-tight">
             {title}
           </h1>
           <button
             type="button"
             onClick={() => dialogRef.current?.close()}
             aria-label="关闭弹窗"
-            className="w-9 h-9 rounded-xl flex items-center justify-center text-ink-muted hover:bg-surface-subtle transition-colors cursor-pointer"
+            className="icon-btn text-ink-muted"
           >
-            <X className="w-4 h-4" aria-hidden="true" />
+            <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
-        <div className="p-5 overflow-y-auto thin-scroll">{children}</div>
+        <div data-dialog-body className="px-5 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))] overflow-y-auto thin-scroll">{children}</div>
       </div>
     </dialog>
   )

@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Check, Plus, RefreshCw, Search, ShieldAlert, UtensilsCrossed } from 'lucide-react'
+import { Check, Plus, RefreshCw, Search, ShieldAlert } from 'lucide-react'
 import { repository } from '@/adapters/repository'
 import AppShell from '@/components/AppShell'
+import { Bowl, BowlGlyphs, isSeasoningBatch } from '@/components/Bowls'
 import ModalDialog from '@/components/ModalDialog'
+import { formatMealDate } from '@/core/formatDate'
 import { countPrepBowls } from '@/core/parser'
 import { useAuthStore } from '@/stores/authStore'
 import { toast } from '@/stores/toastStore'
@@ -96,7 +98,7 @@ export default function InvitePage() {
       return
     }
     if (res.event) setEvent(res.event)
-    toast('已更新菜单', 'success')
+    toast('菜单已更新', 'success')
   }
 
   const handleSubmitTaboo = async () => {
@@ -119,197 +121,193 @@ export default function InvitePage() {
     if (res.friendTaboos) setTaboos(res.friendTaboos)
     setTabooInput('')
     setTabooOpen(false)
-    toast('忌口已同步给主理人', 'success')
+    toast('主理人已经收到你的忌口', 'success')
   }
+
+  const isOpen = event?.status === 'open'
+  const myDishes = (event?.orderedDishes || []).filter(d => isOrderedByMe(d))
 
   return (
     <AppShell hideNav>
       <div className="max-w-4xl mx-auto pb-12">
         {loading ? (
-          <div className="py-20 text-center text-sm text-ink-muted">正在进入李娃厨房点菜...</div>
+          <div className="py-24 text-center">
+            <p className="font-display text-2xl text-rim m-0">李娃厨房</p>
+            <p className="text-sm text-ink-muted mt-2">正在打开菜单…</p>
+          </div>
         ) : errorMsg ? (
-          <div className="bg-surface border border-red-200 rounded-2xl p-8 text-center mt-8">
-            <ShieldAlert className="w-10 h-10 text-red-500 mx-auto mb-3" aria-hidden="true" />
-            <h1 className="text-lg font-bold text-ink m-0 mb-2">无法打开本次聚餐邀约</h1>
+          <div className="py-20 text-center max-w-sm mx-auto">
+            <ShieldAlert className="w-11 h-11 text-chili mx-auto mb-3" aria-hidden="true" />
+            <h1 className="font-display text-2xl text-ink m-0 mb-2">这个点菜链接打不开</h1>
             <p className="text-sm text-ink-muted m-0">{errorMsg}</p>
           </div>
         ) : (
           <>
-            {/* Event banner */}
-            <header className="bg-surface border border-border-warm rounded-2xl p-4 sm:p-5 mb-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <img src="/icon.svg" alt="李娃厨房" className="w-7 h-7 rounded-lg" />
-                    <h1 className="text-lg sm:text-xl font-bold text-ink m-0">
-                      {event?.title || '李娃厨房聚餐点菜'}
-                    </h1>
-                  </div>
-                  <p className="text-xs text-ink-muted mt-1 mb-0 tabular-nums">
-                    {event?.mealDate} · {event?.status === 'open' ? '点菜开放中' : '主理人已截单'} · 已点{' '}
-                    {event?.orderedDishes.length || 0} 道菜
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setNicknameModalOpen(true)}
-                    className="px-3 py-1.5 rounded-xl bg-surface-subtle border border-border-warm text-xs font-semibold text-ink cursor-pointer"
-                  >
-                    我是：{nickname || '填昵称'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTabooOpen(true)}
-                    className="px-3 py-1.5 rounded-xl bg-amber-tint text-amber-shelf text-xs font-semibold cursor-pointer"
-                  >
-                    报忌口
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void loadInvite()}
-                    aria-label="刷新菜单"
-                    className="w-9 h-9 rounded-xl bg-surface-subtle border border-border-warm text-ink-muted flex items-center justify-center cursor-pointer"
-                  >
-                    <RefreshCw className="w-4 h-4" aria-hidden="true" />
-                  </button>
-                </div>
+            {/* Invitation */}
+            <header className="-mx-4 -mt-[max(0.75rem,env(safe-area-inset-top))] pt-[calc(max(0.75rem,env(safe-area-inset-top))+0.75rem)] sm:mx-0 sm:mt-0 sm:pt-5 sm:rounded-2xl bg-rim text-white px-5 pb-4 mb-4">
+              <div className="flex items-center justify-between gap-3">
+                <span className="font-display text-base text-white/75">李娃厨房请你点菜</span>
+                <button
+                  type="button"
+                  onClick={() => setNicknameModalOpen(true)}
+                  className="inline-flex items-center gap-1 h-9 min-h-0 px-3 rounded-full bg-white/15 hover:bg-white/25 text-sm font-semibold cursor-pointer"
+                >
+                  {nickname ? `我是${nickname}` : '填昵称'}
+                </button>
               </div>
+              <h1 className="font-display text-[2.25rem] leading-tight m-0 mt-2">
+                {event?.title || '饭局点菜'}
+              </h1>
+              <p className="text-sm text-white/80 mt-1 mb-0 tabular-nums">
+                {formatMealDate(event?.mealDate || '')} {event?.mealSlot}
+                <span className="mx-2 opacity-50">/</span>
+                {isOpen ? '正在点菜' : '主理人已截单，菜单不能再改'}
+              </p>
 
-              {/* Currently ordered strip */}
               {event && event.orderedDishes.length > 0 && (
-                <div className="mt-3 pt-3 border-t border-border-warm flex flex-wrap gap-1.5">
-                  {event.orderedDishes.map((d) => {
-                    const r = recipes.find(item => item.id === d.recipeId)
-                    return (
-                      <span
-                        key={d.recipeId}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-sage-tint text-sage text-xs font-semibold"
-                      >
-                        <UtensilsCrossed className="w-3 h-3" aria-hidden="true" />
-                        <span>{r?.title || d.recipeId}</span>
-                        <span className="opacity-75">({d.orderedBy})</span>
-                      </span>
-                    )
-                  })}
+                <div className="mt-4 pt-3 border-t border-white/20">
+                  <p className="text-xs text-white/70 m-0 mb-2 tabular-nums">
+                    已经点了 {event.orderedDishes.length} 道
+                  </p>
+                  <ul className="list-none m-0 p-0 flex flex-wrap gap-1.5">
+                    {event.orderedDishes.map((d) => {
+                      const r = recipes.find(item => item.id === d.recipeId)
+                      return (
+                        <li
+                          key={d.recipeId}
+                          className="inline-flex items-baseline gap-1.5 px-3 py-1 rounded-full bg-white text-ink text-sm"
+                        >
+                          <span className="font-semibold">{r?.title || d.recipeId}</span>
+                          <span className="text-xs text-ink-muted">{d.orderedBy}</span>
+                        </li>
+                      )
+                    })}
+                  </ul>
                 </div>
               )}
             </header>
 
-            {/* Search & Category filter */}
-            <div className="relative mb-3">
-              <Search
-                className="w-4 h-4 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                aria-hidden="true"
-              />
-              <input
-                type="search"
-                value={keyword}
-                onChange={e => setKeyword(e.target.value)}
-                placeholder="搜想吃的菜"
-                className="w-full pl-9 pr-3 py-2 rounded-xl bg-surface border border-border-warm text-sm text-ink focus:outline-none focus:border-hearth"
-              />
-            </div>
-
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-2 mb-3 thin-scroll">
+            <div className="flex items-center gap-2 mb-2">
+              <div className="relative flex-1">
+                <Search
+                  className="w-[18px] h-[18px] text-ink-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  value={keyword}
+                  onChange={e => setKeyword(e.target.value)}
+                  placeholder="搜想吃的菜"
+                  aria-label="搜索菜品"
+                  className="field !rounded-full !pl-10"
+                />
+              </div>
+              <button type="button" onClick={() => setTabooOpen(true)} className="btn btn-quiet shrink-0">
+                <ShieldAlert className="w-4 h-4 text-amber-shelf" aria-hidden="true" />
+                报忌口
+              </button>
               <button
                 type="button"
-                onClick={() => setSelectedTag('')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 border cursor-pointer ${
-                  !selectedTag
-                    ? 'bg-hearth text-white border-hearth'
-                    : 'bg-surface text-ink border-border-warm'
-                }`}
+                onClick={() => void loadInvite()}
+                aria-label="刷新菜单"
+                className="icon-btn shrink-0"
               >
-                全部 {recipes.length}
+                <RefreshCw className="w-5 h-5" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div
+              role="group"
+              aria-label="按分类筛选"
+              className="sticky top-0 z-20 -mx-4 px-4 sm:mx-0 sm:px-0 py-2 bg-canvas flex gap-1.5 overflow-x-auto no-scrollbar mb-1"
+            >
+              <button type="button" aria-pressed={!selectedTag} onClick={() => setSelectedTag('')} className="chip">
+                全部 <span className="tabular-nums opacity-70">{recipes.length}</span>
               </button>
               {tags.map(t => (
                 <button
                   key={t}
                   type="button"
+                  aria-pressed={selectedTag === t}
                   onClick={() => setSelectedTag(selectedTag === t ? '' : t)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 border cursor-pointer ${
-                    selectedTag === t
-                      ? 'bg-hearth text-white border-hearth'
-                      : 'bg-surface text-ink border-border-warm'
-                  }`}
+                  className="chip"
                 >
                   {t}
                 </button>
               ))}
             </div>
 
-            {/* Menu cards */}
-            <div className="recipes-grid-container">
-              <div className="recipes-grid">
-                {filteredRecipes.map((r) => {
-                  const dish = orderedMap.get(r.id)
-                  const mine = isOrderedByMe(dish)
-                  const isOpen = event?.status === 'open'
-                  return (
-                    <article
-                      key={r.id}
-                      className={`bg-surface rounded-2xl p-3.5 border flex flex-col justify-between gap-2.5 ${
-                        dish ? 'border-sage/40' : 'border-border-warm'
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setPreviewRecipe(r)}
-                        className="text-left cursor-pointer"
-                      >
-                        <div className="text-base font-bold text-ink">{r.title}</div>
-                        <div className="flex flex-wrap gap-1 mt-1.5">
-                          {r.tags.slice(0, 3).map(t => (
-                            <span
-                              key={t}
-                              className="px-2 py-0.5 rounded-md bg-surface-subtle text-ink-muted text-[11px]"
-                            >
-                              {t}
-                            </span>
-                          ))}
-                        </div>
-                      </button>
+            {myDishes.length > 0 && (
+              <p className="text-sm text-glaze font-semibold m-0 mb-2.5 mt-1 tabular-nums">
+                你点了 {myDishes.length} 道，点错了再按一次可以取消。
+              </p>
+            )}
 
-                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-border-warm/60">
-                        <span className="text-xs text-ink-muted truncate">
-                          {dish ? `已点：${dish.orderedBy}` : `${countPrepBowls(r.ingredientBowls)} 碗备菜`}
-                        </span>
+            {filteredRecipes.length === 0 ? (
+              <p className="py-12 text-center text-sm text-ink-muted">没有找到这道菜，换个词试试。</p>
+            ) : (
+              <div className="recipes-grid-container">
+                <div className="recipes-grid">
+                  {filteredRecipes.map((r) => {
+                    const dish = orderedMap.get(r.id)
+                    const mine = isOrderedByMe(dish)
+                    const bowls = countPrepBowls(r.ingredientBowls)
+                    return (
+                      <article
+                        key={r.id}
+                        className={`rounded-xl bg-surface border flex flex-col ${
+                          mine ? 'border-glaze' : dish ? 'border-glaze/40' : 'border-line'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setPreviewRecipe(r)}
+                          className="text-left flex-1 px-3.5 pt-3 pb-2 cursor-pointer rounded-t-xl"
+                        >
+                          <h2 className="font-display text-[1.25rem] leading-[1.2] text-ink m-0">{r.title}</h2>
+                          <span className="flex items-center gap-2 mt-2 text-xs text-ink-muted">
+                            {bowls > 0 && <BowlGlyphs count={bowls} className="text-rim/70" />}
+                            <span className="truncate">{r.tags.slice(0, 2).join('  ')}</span>
+                          </span>
+                          {dish && (
+                            <span className="block mt-1.5 text-xs text-glaze font-semibold truncate">
+                              已点：{dish.orderedBy}
+                            </span>
+                          )}
+                        </button>
 
                         {isOpen && (
-                          <button
-                            type="button"
-                            onClick={() => void handleTapOrder(r.id)}
-                            className={`px-3 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer min-h-0 ${
-                              mine
-                                ? 'bg-sage text-white'
-                                : dish
-                                  ? 'bg-sage-tint text-sage'
-                                  : 'bg-hearth text-white'
-                            }`}
-                          >
-                            {mine ? (
-                              <>
-                                <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                                <span>已点</span>
-                              </>
-                            ) : dish ? (
-                              <span>+1 附议</span>
-                            ) : (
-                              <>
-                                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                                <span>点这道</span>
-                              </>
-                            )}
-                          </button>
+                          <div className="px-2 pb-2">
+                            <button
+                              type="button"
+                              onClick={() => void handleTapOrder(r.id)}
+                              aria-pressed={mine}
+                              className={`btn btn-sm w-full ${
+                                mine ? 'btn-glaze' : dish ? 'bg-glaze-tint text-glaze' : 'btn-primary'
+                              }`}
+                            >
+                              {mine ? (
+                                <>
+                                  <Check className="w-4 h-4" aria-hidden="true" />
+                                  <span>我点了</span>
+                                </>
+                              ) : dish ? (
+                                <span>+1 附议</span>
+                              ) : (
+                                <>
+                                  <Plus className="w-4 h-4" aria-hidden="true" />
+                                  <span>点这道</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
                         )}
-                      </div>
-                    </article>
-                  )
-                })}
+                      </article>
+                    )
+                  })}
+                </div>
               </div>
-            </div>
+            )}
           </>
         )}
       </div>
@@ -317,7 +315,7 @@ export default function InvitePage() {
       {/* Nickname modal */}
       <ModalDialog
         open={nicknameModalOpen}
-        title="填写你的称呼"
+        title="你是谁？"
         onClose={() => setNicknameModalOpen(false)}
         maxWidthClass="max-w-sm"
       >
@@ -325,7 +323,7 @@ export default function InvitePage() {
           onSubmit={(e) => {
             e.preventDefault()
             if (!nickname.trim()) {
-              toast('请填写你的昵称')
+              toast('填一个昵称，主理人才知道是谁点的')
               return
             }
             setDinerNickname(nickname)
@@ -334,20 +332,18 @@ export default function InvitePage() {
           className="flex flex-col gap-3"
         >
           <p className="text-sm text-ink-muted m-0">
-            填一个群里大家认识的称呼，主理人就能知道每道菜是谁点的啦。
+            填你在群里的称呼，主理人就知道每道菜是谁点的。
           </p>
           <input
             type="text"
             value={nickname}
             onChange={e => setNickname(e.target.value)}
             placeholder="你的昵称"
+            aria-label="你的昵称"
             autoFocus
-            className="w-full px-3.5 py-2.5 rounded-xl bg-surface-subtle border border-border-warm text-sm text-ink"
+            className="field"
           />
-          <button
-            type="submit"
-            className="w-full py-2.5 rounded-xl bg-hearth text-white font-bold text-sm cursor-pointer"
-          >
+          <button type="submit" className="btn btn-primary w-full">
             开始点菜
           </button>
         </form>
@@ -356,7 +352,7 @@ export default function InvitePage() {
       {/* Taboo report modal */}
       <ModalDialog
         open={tabooOpen}
-        title="上报饮食忌口"
+        title="报忌口"
         onClose={() => setTabooOpen(false)}
         maxWidthClass="max-w-sm"
       >
@@ -371,27 +367,25 @@ export default function InvitePage() {
             type="text"
             value={tabooInput}
             onChange={e => setTabooInput(e.target.value)}
-            placeholder="不吃香菜 / 海鲜过敏 / 不吃辣"
+            placeholder="比如：不吃香菜、海鲜过敏"
+            aria-label="你的忌口"
             autoFocus
-            className="w-full px-3.5 py-2.5 rounded-xl bg-surface-subtle border border-border-warm text-sm text-ink"
+            className="field"
           />
           {taboos.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {taboos.map(t => (
-                <span
-                  key={t}
-                  className="px-2.5 py-1 rounded-lg bg-amber-tint text-amber-shelf text-xs font-medium"
-                >
-                  {t}
-                </span>
-              ))}
+            <div>
+              <p className="text-xs text-ink-muted m-0 mb-1.5">大家已经报的</p>
+              <div className="flex flex-wrap gap-1.5">
+                {taboos.map(t => (
+                  <span key={t} className="px-2.5 py-1 rounded-full bg-amber-tint text-ink text-xs">
+                    {t}
+                  </span>
+                ))}
+              </div>
             </div>
           )}
-          <button
-            type="submit"
-            className="w-full py-2.5 rounded-xl bg-hearth text-white font-bold text-sm cursor-pointer"
-          >
-            提交给主理人
+          <button type="submit" className="btn btn-primary w-full">
+            告诉主理人
           </button>
         </form>
       </ModalDialog>
@@ -404,22 +398,17 @@ export default function InvitePage() {
         maxWidthClass="max-w-md"
       >
         {previewRecipe && (
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-4">
             {previewRecipe.note && (
-              <div className="p-3 rounded-xl bg-amber-tint text-amber-900 text-xs">
-                {previewRecipe.note}
+              <p className="m-0 pl-3 border-l-[3px] border-amber-shelf text-sm text-ink">{previewRecipe.note}</p>
+            )}
+            {previewRecipe.ingredientBowls.some(b => !isSeasoningBatch(b)) && (
+              <div className="grid grid-cols-2 gap-x-2.5 gap-y-3 items-start">
+                {previewRecipe.ingredientBowls.filter(b => !isSeasoningBatch(b)).map((b) => (
+                  <Bowl key={b.id} batch={b} index={previewRecipe.ingredientBowls.indexOf(b)} />
+                ))}
               </div>
             )}
-            <div className="flex flex-col gap-2">
-              {previewRecipe.ingredientBowls.map((b, idx) => (
-                <div key={b.id} className="flex items-start gap-2.5 text-sm">
-                  <span className="px-2 py-0.5 rounded-lg bg-surface-subtle font-bold text-xs text-ink shrink-0">
-                    {b.name || `碗 ${idx + 1}`}
-                  </span>
-                  <span className="text-ink-muted">{b.items.join('、')}</span>
-                </div>
-              ))}
-            </div>
             {event?.status === 'open' && (
               <button
                 type="button"
@@ -428,9 +417,9 @@ export default function InvitePage() {
                   setPreviewRecipe(null)
                   void handleTapOrder(rid)
                 }}
-                className="w-full py-2.5 rounded-xl bg-hearth text-white font-bold text-sm cursor-pointer mt-2"
+                className="btn btn-primary w-full"
               >
-                {isOrderedByMe(orderedMap.get(previewRecipe.id)) ? '取消点这道' : '就点这道'}
+                {isOrderedByMe(orderedMap.get(previewRecipe.id)) ? '不点这道了' : '就点这道'}
               </button>
             )}
           </div>

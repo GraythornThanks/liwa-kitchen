@@ -19,11 +19,13 @@ export default function GlobalTimerBar({ currentRecipeId }: GlobalTimerBarProps)
   return (
     <>
       {timers.length > 0 && (
-        <div className="mb-3 flex flex-col gap-2">
+        <div className="mb-3 flex flex-col gap-1.5" role="status" aria-live="polite">
           {timers.map(t => (
             <div
               key={t.key}
-              className="flex items-center justify-between gap-2 bg-surface border border-hearth/30 rounded-2xl px-3.5 py-2 shadow-sm"
+              className={`flex items-center justify-between gap-2 rounded-full pl-2 pr-1.5 py-1.5 text-white ${
+                t.paused ? 'bg-amber-shelf' : 'bg-chili'
+              }`}
             >
               <button
                 type="button"
@@ -32,23 +34,15 @@ export default function GlobalTimerBar({ currentRecipeId }: GlobalTimerBarProps)
                     navigate(`/recipes/${t.recipeId}`)
                   }
                 }}
-                className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
+                className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer pl-2"
               >
-                <span
-                  className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
-                    t.paused ? 'bg-amber-tint text-amber-shelf' : 'bg-hearth text-white'
-                  }`}
-                >
-                  <Timer className="w-4 h-4" aria-hidden="true" />
+                <Timer className={`w-5 h-5 shrink-0 ${t.paused ? '' : 'motion-safe:animate-pulse'}`} aria-hidden="true" />
+                <span className="font-display text-2xl leading-none tabular-nums">
+                  {formatClock(t.remainingSec)}
                 </span>
-                <div className="min-w-0 flex-1">
-                  <div className="text-xs text-ink-muted truncate">
-                    {t.recipeTitle} · #{t.stepNo}
-                  </div>
-                  <div className="text-base font-bold tabular-nums text-ink leading-tight">
-                    {formatClock(t.remainingSec)}
-                  </div>
-                </div>
+                <span className="text-xs text-white/85 truncate min-w-0">
+                  {t.recipeTitle} 第 {t.stepNo} 步{t.paused ? '，已暂停' : ''}
+                </span>
               </button>
 
               <div className="flex items-center gap-1 shrink-0">
@@ -56,28 +50,28 @@ export default function GlobalTimerBar({ currentRecipeId }: GlobalTimerBarProps)
                   type="button"
                   onClick={() => void addSeconds(t.key, 30)}
                   aria-label="加30秒"
-                  className="px-2 py-1 rounded-lg bg-surface-subtle text-xs font-semibold text-ink hover:bg-border-warm/60 cursor-pointer flex items-center gap-0.5"
+                  className="h-9 px-2.5 rounded-full bg-white/15 text-xs font-bold hover:bg-white/25 cursor-pointer flex items-center gap-0.5 tabular-nums"
                 >
                   <Plus className="w-3 h-3" aria-hidden="true" />
-                  30s
+                  30秒
                 </button>
                 <button
                   type="button"
                   onClick={() => void togglePause(t.key)}
                   aria-label={t.paused ? '继续计时' : '暂停计时'}
-                  className="w-8 h-8 rounded-lg bg-hearth-tint text-hearth flex items-center justify-center cursor-pointer"
+                  className="w-9 h-9 rounded-full bg-white text-chili flex items-center justify-center cursor-pointer"
                 >
                   {t.paused ? (
-                    <Play className="w-4 h-4" aria-hidden="true" />
+                    <Play className="w-4 h-4 fill-current" aria-hidden="true" />
                   ) : (
-                    <Pause className="w-4 h-4" aria-hidden="true" />
+                    <Pause className="w-4 h-4 fill-current" aria-hidden="true" />
                   )}
                 </button>
                 <button
                   type="button"
                   onClick={() => void removeTimer(t.key)}
                   aria-label="取消计时"
-                  className="w-8 h-8 rounded-lg bg-surface-subtle text-ink-muted flex items-center justify-center hover:text-red-600 cursor-pointer"
+                  className="w-9 h-9 rounded-full text-white/80 flex items-center justify-center hover:bg-white/15 cursor-pointer"
                 >
                   <X className="w-4 h-4" aria-hidden="true" />
                 </button>
@@ -89,21 +83,17 @@ export default function GlobalTimerBar({ currentRecipeId }: GlobalTimerBarProps)
 
       <ModalDialog
         open={Boolean(expiredAlert)}
-        title="烹饪计时完成"
+        title="时间到"
         onClose={dismissExpiredAlert}
         maxWidthClass="max-w-sm"
       >
         {expiredAlert && (
           <div className="flex flex-col gap-4">
             <p className="text-base text-ink m-0 leading-relaxed">
-              「<strong className="font-bold">{expiredAlert.recipeTitle}</strong>」步骤{' '}
-              {expiredAlert.stepNo}（{expiredAlert.label}）时间到啦！
+              {expiredAlert.recipeTitle}，第 {expiredAlert.stepNo} 步的{' '}
+              <strong className="font-bold text-chili">{expiredAlert.label}</strong> 到了，看看锅里。
             </p>
-            <button
-              type="button"
-              onClick={dismissExpiredAlert}
-              className="w-full py-2.5 rounded-xl bg-hearth text-white font-semibold cursor-pointer"
-            >
+            <button type="button" onClick={dismissExpiredAlert} className="btn btn-primary w-full">
               知道了
             </button>
           </div>
