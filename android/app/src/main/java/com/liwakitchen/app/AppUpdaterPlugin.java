@@ -80,6 +80,11 @@ public class AppUpdaterPlugin extends Plugin {
 
     @PluginMethod
     public void downloadAndInstall(PluginCall call) {
+        final String authToken = call.getString("authToken", "").trim();
+        if (authToken.isEmpty()) {
+            call.reject("请先登录账号后再下载客户端安装包");
+            return;
+        }
         String rawUrl = call.getString("url", "");
         if (!isSafeHttpUrl(rawUrl)) {
             call.reject("无效的安装包下载地址");
@@ -90,6 +95,7 @@ public class AppUpdaterPlugin extends Plugin {
             return;
         }
 
+        final String initialHost = Uri.parse(rawUrl.trim()).getHost();
         final String expectedSha256 = call.getString("sha256", "").trim().toLowerCase(Locale.ROOT);
         final String requestedName = call.getString("fileName", "liwa-kitchen-latest.apk");
         final String safeFileName = sanitizeApkFileName(requestedName);
@@ -107,8 +113,11 @@ public class AppUpdaterPlugin extends Plugin {
                 partFile = new File(updatesDir, safeFileName + ".part");
                 File finalFile = new File(updatesDir, safeFileName);
 
-                conn = openFollowingRedirects(rawUrl, 5);
+                conn = openFollowingRedirects(rawUrl, authToken, initialHost, 5);
                 int status = conn.getResponseCode();
+                if (status == HttpURLConnection.HTTP_UNAUTHORIZED || status == HttpURLConnection.HTTP_FORBIDDEN) {
+                    throw new IllegalStateException("登录凭证已失效，请重新登录后再下载客户端");
+                }
                 if (status < 200 || status >= 300) {
                     throw new IllegalStateException("下载失败，服务器返回 HTTP " + status);
                 }
@@ -252,17 +261,29 @@ public class AppUpdaterPlugin extends Plugin {
         notifyListeners("downloadProgress", data);
     }
 
-    private static HttpURLConnection openFollowingRedirects(String urlStr, int maxRedirects) throws Exception {
+    private static HttpURLConnection openFollowingRedirects(
+        String urlStr,
+        String authToken,
+        String trustedHost,
+        int maxRedirects
+    ) throws Exception {
         String current = urlStr;
         for (int i = 0; i <= maxRedirects; i++) {
             if (!isSafeHttpUrl(current)) {
                 throw new IllegalArgumentException("不安全的重定向地址");
             }
-            HttpURLConnection conn = (HttpURLConnection) new URL(current).openConnection();
+            URL parsedUrl = new URL(current);
+            HttpURLConnection conn = (HttpURLConnection) parsedUrl.openConnection();
             conn.setInstanceFollowRedirects(false);
             conn.setConnectTimeout(15_000);
             conn.setReadTimeout(30_000);
             conn.setRequestProperty("Accept", "application/vnd.android.package-archive,application/octet-stream,*/*");
+            if (authToken != null
+                && !authToken.isEmpty()
+                && trustedHost != null
+                && trustedHost.equalsIgnoreCase(parsedUrl.getHost())) {
+                conn.setRequestProperty("Authorization", "Bearer " + authToken);
+            }
             int code = conn.getResponseCode();
             if (code == HttpURLConnection.HTTP_MOVED_PERM
                 || code == HttpURLConnection.HTTP_MOVED_TEMP
@@ -274,7 +295,7 @@ public class AppUpdaterPlugin extends Plugin {
                 if (location == null || location.isEmpty()) {
                     throw new IllegalStateException("下载重定向缺少目标地址");
                 }
-                current = new URL(new URL(current), location).toString();
+                current = new URL(parsedUrl, location).toString();
                 continue;
             }
             return conn;

@@ -1,6 +1,6 @@
 {
   "name": "liwa-kitchen",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "type": "module",
   "description": "李娃厨房 —— 私房菜本与好友聚餐点菜助手 (React + Vite PWA + Capacitor Android)",

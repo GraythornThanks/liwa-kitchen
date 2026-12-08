@@ -590,6 +590,20 @@ class CloudKitchenRepository {
     return readLocal<string>(STORAGE_KEYS.INVITE_TOKEN, '')
   }
 
+  async issueDownloadTicket(): Promise<{ ok: boolean; ticket?: string; message?: string }> {
+    if (!this.hasCachedSession()) {
+      return { ok: false, message: '请先登录账号后再下载客户端安装包' }
+    }
+    const res = await this.callKitchenSync({ action: 'issueDownloadTicket' })
+    if (!res) {
+      return { ok: false, message: '服务器暂不可达，请稍后再试' }
+    }
+    if (!res.ok || typeof res.ticket !== 'string') {
+      return { ok: false, message: String(res.message || '获取下载凭证失败，请重新登录') }
+    }
+    return { ok: true, ticket: res.ticket }
+  }
+
   async rotateInviteToken(): Promise<string> {
     const res = await this.callKitchenSync({ action: 'rotateInviteToken' })
     if (res?.ok && typeof res.inviteToken === 'string' && res.inviteToken) {

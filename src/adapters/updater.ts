@@ -1,8 +1,9 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core'
+import { repository } from '@/adapters/repository'
 
-export const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.1.0'
+export const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.1.1'
 export const APP_VERSION_CODE =
-  typeof __APP_VERSION_CODE__ !== 'undefined' ? __APP_VERSION_CODE__ : 2
+  typeof __APP_VERSION_CODE__ !== 'undefined' ? __APP_VERSION_CODE__ : 3
 
 export const GITHUB_REPO = 'GraythornThanks/liwa-kitchen'
 
@@ -22,6 +23,7 @@ interface AppUpdaterNativePlugin {
   getAppInfo(): Promise<InstalledAppInfo>
   downloadAndInstall(options: {
     url: string
+    authToken: string
     fileName?: string
     sha256?: string
   }): Promise<{ status: 'installer_launched' | 'needs_install_permission'; message?: string }>
@@ -94,7 +96,11 @@ export function compareSemver(a: string, b: string): number {
 }
 
 export function isRemoteNewer(remote: RemoteReleaseInfo, installed: InstalledAppInfo): boolean {
-  if (remote.versionCode > 0 && installed.versionCode > 0 && remote.versionCode !== installed.versionCode) {
+  if (
+    remote.versionCode > 0
+    && installed.versionCode > 0
+    && remote.versionCode !== installed.versionCode
+  ) {
     return remote.versionCode > installed.versionCode
   }
   return compareSemver(remote.version, installed.versionName) > 0
@@ -122,12 +128,21 @@ export async function getInstalledAppInfo(): Promise<InstalledAppInfo> {
 }
 
 export async function fetchLatestRelease(): Promise<RemoteReleaseInfo | null> {
+  const authToken = repository.getAuthToken()
+  if (!authToken || !repository.hasCachedSession()) {
+    return null
+  }
+
   const origin = resolvePublicOrigin()
   const cloudManifestUrl = `${origin}/downloads/version.json?t=${Date.now()}`
 
-  // 1. Prefer self-hosted cloud server (fast and reachable in mainland China)
   try {
-    const res = await fetch(cloudManifestUrl, { cache: 'no-store' })
+    const res = await fetch(cloudManifestUrl, {
+      cache: 'no-store',
+      headers: {
+        Authorization: `Bearer ${authToken}`,
+      },
+    })
     if (res.ok) {
       const data = (await res.json()) as Partial<RemoteReleaseInfo>
       if (data && typeof data.version === 'string') {
@@ -154,58 +169,51 @@ export async function fetchLatestRelease(): Promise<RemoteReleaseInfo | null> {
       }
     }
   } catch {
-    // fall back to GitHub Releases API
-  }
-
-  // 2. Fallback: GitHub Releases latest API
-  try {
-    const ghRes = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases/latest`, {
-      headers: { Accept: 'application/vnd.github+json' },
-    })
-    if (ghRes.ok) {
-      const gh = (await ghRes.json()) as {
-        tag_name?: string
-        published_at?: string
-        html_url?: string
-        body?: string
-        assets?: Array<{ name?: string; size?: number; browser_download_url?: string }>
-      }
-      const tag = String(gh.tag_name || '').trim()
-      const version = tag.replace(/^v/i, '')
-      const apkAsset = (gh.assets || []).find(a =>
-        String(a.name || '').toLowerCase().endsWith('.apk'),
-      )
-      if (version && apkAsset?.browser_download_url) {
-        const fileName = apkAsset.name || `liwa-kitchen-${tag}.apk`
-        return {
-          version,
-          versionCode: 0,
-          tag,
-          publishedAt: gh.published_at,
-          fileName,
-          sizeBytes: apkAsset.size,
-          apkUrl: apkAsset.browser_download_url,
-          latestUrl: apkAsset.browser_download_url,
-          githubReleaseUrl: apkAsset.browser_download_url,
-          githubPageUrl: gh.html_url || `https://github.com/${GITHUB_REPO}/releases`,
-          notes: gh.body ? gh.body.split('\n')[0].replace(/^[#*\-\s]+/, '').slice(0, 120) : undefined,
-          source: 'github',
-        }
-      }
-    }
-  } catch {
-    // offline or blocked
+    // offline or unreachable
   }
 
   return null
+}
+
+function appendTicketParam(rawUrl: string, ticket: string): string {
+  const sep = rawUrl.includes('?') ? '&' : '?'
+  return `${rawUrl}${sep}ticket=${encodeURIComponent(ticket)}`
+}
+
+export async function downloadApkViaAuthenticatedBrowser(apkUrl: string): Promise<void> {
+  if (!repository.hasCachedSession() || !repository.getAuthToken()) {
+    throw new Error('请先登录账号后再下载客户端安装包')
+  }
+  const ticketRes = await repository.issueDownloadTicket()
+  if (!ticketRes.ok || !ticketRes.ticket) {
+    throw new Error(ticketRes.message || '登录状态已失效，请重新登录后再下载')
+  }
+  const authedUrl = appendTicketParam(apkUrl, ticketRes.ticket)
+  if (Capacitor.isNativePlatform()) {
+    await AppUpdater.openExternalUrl({ url: authedUrl })
+    return
+  }
+  if (typeof window !== 'undefined') {
+    const a = document.createElement('a')
+    a.href = authedUrl
+    a.rel = 'noopener'
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+  }
 }
 
 export async function downloadAndInstallApk(
   release: Pick<RemoteReleaseInfo, 'apkUrl' | 'fileName' | 'sha256'>,
   onProgress?: (event: DownloadProgressEvent) => void,
 ): Promise<{ status: 'installer_launched' | 'needs_install_permission'; message?: string }> {
+  const authToken = repository.getAuthToken()
+  if (!authToken || !repository.hasCachedSession()) {
+    throw new Error('请先登录账号后再下载客户端安装包')
+  }
+
   if (!Capacitor.isNativePlatform()) {
-    await openExternalDownload(release.apkUrl)
+    await downloadApkViaAuthenticatedBrowser(release.apkUrl)
     return { status: 'installer_launched' }
   }
 
@@ -216,6 +224,7 @@ export async function downloadAndInstallApk(
   try {
     return await AppUpdater.downloadAndInstall({
       url: release.apkUrl,
+      authToken,
       fileName: release.fileName,
       sha256: release.sha256 || '',
     })
@@ -228,10 +237,16 @@ export async function installPendingApk(): Promise<{
   status: 'installer_launched' | 'needs_install_permission'
   message?: string
 }> {
+  if (!repository.hasCachedSession() || !repository.getAuthToken()) {
+    throw new Error('请先登录账号后再安装客户端')
+  }
   return AppUpdater.installPending()
 }
 
 export async function openExternalDownload(url: string): Promise<void> {
+  if (!repository.hasCachedSession() || !repository.getAuthToken()) {
+    throw new Error('请先登录账号')
+  }
   if (Capacitor.isNativePlatform()) {
     await AppUpdater.openExternalUrl({ url })
     return

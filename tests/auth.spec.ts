@@ -35,8 +35,8 @@ function setupTestServer() {
   const saveState = () => {
     saves += 1
   }
-  const { dispatch } = createKitchenDispatcher({ state, saveState })
-  return { state, dispatch, getSaves: () => saves }
+  const { dispatch, verifyDownloadAccess } = createKitchenDispatcher({ state, saveState })
+  return { state, dispatch, verifyDownloadAccess, getSaves: () => saves }
 }
 
 describe('liwa-kitchen account authentication & API token engine', () => {
@@ -211,5 +211,41 @@ describe('liwa-kitchen account authentication & API token engine', () => {
         { versionName: '1.1.0', versionCode: 2, canInstallPackages: true },
       ),
     ).toBe(true)
+  })
+
+  it('strictly restricts APK download verification to authenticated tokens and short-lived tickets', () => {
+    const { dispatch, verifyDownloadAccess } = setupTestServer()
+
+    // Unauthenticated download check & ticket issuance are rejected
+    expect(verifyDownloadAccess({})).toEqual({ ok: false })
+    expect(verifyDownloadAccess({ authHeader: 'Bearer invalid_token' })).toEqual({ ok: false })
+    expect(verifyDownloadAccess({ ticket: 'dl_fake' })).toEqual({ ok: false })
+    expect(dispatch({ action: 'issueDownloadTicket' }).statusCode).toBe(401)
+
+    // Login as admin
+    const loginRes = dispatch({ action: 'login', username: 'admin', password: '108155' })
+    const authHeader = `Bearer ${loginRes.payload.token}`
+
+    // Direct Bearer token download access (used by Android native AppUpdaterPlugin)
+    expect(verifyDownloadAccess({ authHeader })).toMatchObject({
+      ok: true,
+      via: 'session',
+    })
+
+    // Short-lived download ticket (used by authenticated browser download)
+    const ticketRes = dispatch({ action: 'issueDownloadTicket' }, { authHeader })
+    expect(ticketRes.statusCode).toBe(200)
+    expect(ticketRes.payload.ticket).toMatch(/^dl_[0-9a-f]{40}$/)
+
+    const ticket = ticketRes.payload.ticket
+    expect(verifyDownloadAccess({ ticket })).toMatchObject({
+      ok: true,
+      via: 'download_ticket',
+    })
+
+    // Logging out invalidates both session token and issued download tickets immediately
+    dispatch({ action: 'logout' }, { authHeader })
+    expect(verifyDownloadAccess({ authHeader })).toEqual({ ok: false })
+    expect(verifyDownloadAccess({ ticket })).toEqual({ ok: false })
   })
 })

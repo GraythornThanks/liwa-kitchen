@@ -95,6 +95,42 @@ export function createKitchenStateManager(dataFile = DATA_FILE) {
 
 export function createKitchenDispatcher({ state, saveState }) {
   const rateLimiter = createLoginRateLimiter()
+  const downloadTickets = new Map()
+  const DOWNLOAD_TICKET_TTL_MS = 5 * 60 * 1000 // 5 minutes
+
+  function pruneDownloadTickets() {
+    const now = Date.now()
+    for (const [k, rec] of downloadTickets.entries()) {
+      if (!rec || rec.expiresAt <= now) {
+        downloadTickets.delete(k)
+      }
+    }
+  }
+
+  function verifyDownloadAccess({ authHeader = '', ticket = '' } = {}) {
+    const rawToken = extractBearerToken(authHeader, '')
+    if (rawToken) {
+      const authCtx = authenticateToken(state, rawToken)
+      if (authCtx) {
+        return { ok: true, user: authCtx.user, via: authCtx.authType }
+      }
+    }
+    pruneDownloadTickets()
+    const cleanTicket = String(ticket || '').trim()
+    if (cleanTicket && downloadTickets.has(cleanTicket)) {
+      const rec = downloadTickets.get(cleanTicket)
+      const userStillExists = state.users.some(u => u.id === rec.userId)
+      if (rec && rec.expiresAt > Date.now() && userStillExists) {
+        return {
+          ok: true,
+          user: { id: rec.userId, username: rec.username, role: 'owner' },
+          via: 'download_ticket',
+        }
+      }
+      downloadTickets.delete(cleanTicket)
+    }
+    return { ok: false }
+  }
 
   function buildPullPayload(authCtx) {
     const payload = {
@@ -275,6 +311,13 @@ export function createKitchenDispatcher({ state, saveState }) {
           state.sessions = state.sessions.filter(s => s.tokenHash !== digest)
           if (state.sessions.length !== before) {
             saveState(state)
+          }
+        }
+        if (authCtx?.user?.id) {
+          for (const [k, rec] of downloadTickets.entries()) {
+            if (rec.userId === authCtx.user.id) {
+              downloadTickets.delete(k)
+            }
           }
         }
         return {
@@ -578,6 +621,26 @@ export function createKitchenDispatcher({ state, saveState }) {
         }
       }
 
+      case 'issueDownloadTicket': {
+        pruneDownloadTickets()
+        const ticket = `dl_${crypto.randomBytes(20).toString('hex')}`
+        const expiresAt = Date.now() + DOWNLOAD_TICKET_TTL_MS
+        downloadTickets.set(ticket, {
+          userId: authCtx.user.id,
+          username: authCtx.user.username,
+          expiresAt,
+        })
+        return {
+          statusCode: 200,
+          payload: {
+            ok: true,
+            ticket,
+            expiresAt: new Date(expiresAt).toISOString(),
+            expiresInSeconds: Math.floor(DOWNLOAD_TICKET_TTL_MS / 1000),
+          },
+        }
+      }
+
       case 'rotateInviteToken': {
         state.inviteToken = generateInviteToken()
         saveState(state)
@@ -665,7 +728,7 @@ export function createKitchenDispatcher({ state, saveState }) {
     }
   }
 
-  return { dispatch }
+  return { dispatch, verifyDownloadAccess }
 }
 
 const CORS_HEADERS = {
@@ -709,16 +772,51 @@ function readJsonBody(req) {
   })
 }
 
+function extractTicketFromUri(uriStr) {
+  if (!uriStr || typeof uriStr !== 'string') return ''
+  const qIdx = uriStr.indexOf('?')
+  if (qIdx < 0) return ''
+  try {
+    const params = new URLSearchParams(uriStr.slice(qIdx + 1))
+    return (params.get('ticket') || '').trim()
+  } catch {
+    return ''
+  }
+}
+
 export function createHttpServer(manager = createKitchenStateManager(DATA_FILE)) {
   const { state } = manager
-  const { dispatch } = createKitchenDispatcher(manager)
+  const { dispatch, verifyDownloadAccess } = createKitchenDispatcher(manager)
 
   return http.createServer(async (req, res) => {
-    const url = (req.url || '').split('?')[0]
+    const rawReqUrl = req.url || ''
+    const url = rawReqUrl.split('?')[0]
 
     if (req.method === 'OPTIONS') {
       res.writeHead(204, CORS_HEADERS)
       res.end()
+      return
+    }
+
+    if (
+      (req.method === 'GET' || req.method === 'HEAD')
+      && (url === '/auth/verify-download' || url === '/api/auth/verify-download')
+    ) {
+      const authHeader =
+        typeof req.headers.authorization === 'string' ? req.headers.authorization : ''
+      const originalUri =
+        typeof req.headers['x-original-uri'] === 'string' ? req.headers['x-original-uri'] : ''
+      const ticket = extractTicketFromUri(rawReqUrl) || extractTicketFromUri(originalUri)
+      const check = verifyDownloadAccess({ authHeader, ticket })
+      if (check.ok) {
+        sendJson(res, 200, { ok: true, username: check.user.username, via: check.via })
+      } else {
+        sendJson(res, 401, {
+          ok: false,
+          code: 'UNAUTHORIZED',
+          message: '请先登录账号后再下载客户端安装包',
+        })
+      }
       return
     }
 

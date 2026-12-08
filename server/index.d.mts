@@ -31,4 +31,9 @@ export function createKitchenDispatcher(manager: {
     body: Record<string, unknown>,
     ctx?: { authHeader?: string; clientIp?: string },
   ) => { statusCode: number; payload: Record<string, any> }
+  verifyDownloadAccess: (ctx?: { authHeader?: string; ticket?: string }) => {
+    ok: boolean
+    user?: { id: string; username: string; role: string }
+    via?: string
+  }
 }

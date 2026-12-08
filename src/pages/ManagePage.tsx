@@ -21,6 +21,7 @@ import {
   APP_VERSION,
   APP_VERSION_CODE,
   downloadAndInstallApk,
+  downloadApkViaAuthenticatedBrowser,
   fetchLatestRelease,
   formatBytes,
   getInstalledAppInfo,
@@ -936,6 +937,7 @@ export default function ManagePage() {
 
 function ClientUpdateSection() {
   const isNative = Capacitor.isNativePlatform()
+  const authenticated = useAuthStore(s => s.authenticated)
   const [installed, setInstalled] = useState<InstalledAppInfo>({
     versionName: APP_VERSION,
     versionCode: APP_VERSION_CODE,
@@ -944,10 +946,12 @@ function ClientUpdateSection() {
   const [remote, setRemote] = useState<RemoteReleaseInfo | null>(null)
   const [checking, setChecking] = useState(false)
   const [downloading, setDownloading] = useState(false)
+  const [browserTicketLoading, setBrowserTicketLoading] = useState(false)
   const [progress, setProgress] = useState<DownloadProgressEvent | null>(null)
   const [needsPermission, setNeedsPermission] = useState(false)
 
   const checkUpdates = async (notifyIfLatest = false) => {
+    if (!useAuthStore.getState().authenticated) return
     setChecking(true)
     try {
       const [appInfo, latest] = await Promise.all([
@@ -958,7 +962,7 @@ function ClientUpdateSection() {
       setRemote(latest)
       if (notifyIfLatest) {
         if (!latest) {
-          toast('暂未获取到云端版本信息，请检查网络', 'error')
+          toast('暂未获取到云端版本信息，请确认登录状态与网络', 'error')
         } else if (isRemoteNewer(latest, appInfo)) {
           toast(`发现新版本 v${latest.version}`, 'success')
         } else {
@@ -971,14 +975,34 @@ function ClientUpdateSection() {
   }
 
   useEffect(() => {
-    void checkUpdates(false)
-  }, [])
+    if (authenticated) {
+      void checkUpdates(false)
+    }
+  }, [authenticated])
+
+  if (!authenticated) {
+    return null
+  }
 
   const hasUpdate = Boolean(remote && isRemoteNewer(remote, installed))
   const fallbackApkUrl = `${resolvePublicOrigin()}/downloads/liwa-kitchen.apk`
   const fallbackGithubUrl = `https://github.com/${GITHUB_REPO}/releases/latest`
   const targetApkUrl = remote?.apkUrl || fallbackApkUrl
   const targetFileName = remote?.fileName || `liwa-kitchen-v${remote?.version || APP_VERSION}.apk`
+
+  const handleAuthenticatedBrowserDownload = async () => {
+    if (browserTicketLoading || downloading) return
+    setBrowserTicketLoading(true)
+    try {
+      await downloadApkViaAuthenticatedBrowser(targetApkUrl)
+      toast('已通过登录鉴权，开始下载安装包', 'success')
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err || '下载鉴权失败，请重新登录')
+      toast(msg, 'error')
+    } finally {
+      setBrowserTicketLoading(false)
+    }
+  }
 
   const handleNativeDownload = async () => {
     if (downloading) return
@@ -1152,12 +1176,12 @@ function ClientUpdateSection() {
 
               <button
                 type="button"
-                disabled={downloading}
-                onClick={() => void openExternalDownload(targetApkUrl)}
+                disabled={downloading || browserTicketLoading}
+                onClick={() => void handleAuthenticatedBrowserDownload()}
                 className="btn btn-quiet"
               >
                 <ExternalLink className="w-4 h-4" aria-hidden="true" />
-                <span>浏览器下载</span>
+                <span>{browserTicketLoading ? '获取凭证…' : '浏览器下载'}</span>
               </button>
 
               <button
@@ -1179,20 +1203,23 @@ function ClientUpdateSection() {
                 <b className="font-semibold">iPhone：</b>用 Safari 打开，点「分享」，再点「添加到主屏幕」。
               </li>
               <li>
-                <b className="font-semibold">Android：</b>直接下载安装下方最新 APK（支持客户端内一键检查更新、后台倒计时响铃与做菜屏幕常亮）。
+                <b className="font-semibold">Android：</b>直接下载安装下方最新 APK（仅限已登录账号下载；支持客户端内一键检查更新、后台倒计时响铃与做菜屏幕常亮）。
               </li>
             </ul>
             <div className="flex flex-wrap items-center gap-2">
-              <a
-                href={remote?.latestUrl || '/downloads/liwa-kitchen.apk'}
-                download={targetFileName}
-                className="btn btn-primary no-underline"
+              <button
+                type="button"
+                disabled={browserTicketLoading}
+                onClick={() => void handleAuthenticatedBrowserDownload()}
+                className="btn btn-primary"
               >
                 <Download className="w-4 h-4" aria-hidden="true" />
                 <span>
-                  下载 Android 客户端{remote ? ` (v${remote.version})` : ` (v${APP_VERSION})`}
+                  {browserTicketLoading
+                    ? '正在验证登录凭证…'
+                    : `下载 Android 客户端${remote ? ` (v${remote.version})` : ` (v${APP_VERSION})`}`}
                 </span>
-              </a>
+              </button>
               <a
                 href={remote?.githubPageUrl || fallbackGithubUrl}
                 target="_blank"

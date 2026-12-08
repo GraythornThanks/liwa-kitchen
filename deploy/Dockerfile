@@ -1,8 +1,11 @@
 FROM node:22-alpine AS builder
 WORKDIR /app
-RUN corepack enable
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-RUN pnpm install --frozen-lockfile
+ENV COREPACK_NPM_REGISTRY=https://registry.npmmirror.com
+RUN corepack enable && pnpm config set registry https://registry.npmmirror.com
+COPY pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN pnpm fetch --frozen-lockfile
+COPY package.json ./
+RUN pnpm install --frozen-lockfile --offline
 COPY . .
 ARG VITE_CLOUDBASE_HTTP_URL=/api/kitchen-sync
 ENV VITE_CLOUDBASE_HTTP_URL=$VITE_CLOUDBASE_HTTP_URL
