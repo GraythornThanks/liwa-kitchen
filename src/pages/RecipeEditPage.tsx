@@ -530,7 +530,6 @@ function RecipeEditor() {
   const [rawMemo, setRawMemo] = useState('')
   const [showTagDropdown, setShowTagDropdown] = useState(false)
   const [quickTagInput, setQuickTagInput] = useState('')
-  const [autoSaveText, setAutoSaveText] = useState('改动自动保存')
 
   const fileInputRef = useRef<HTMLInputElement>(null)
   const hydratedRef = useRef(false)
@@ -610,7 +609,6 @@ function RecipeEditor() {
     }
     if (snap === lastSnapRef.current) return
     if (!trimmedTitle) {
-      setAutoSaveText('填写菜名后自动保存')
       return
     }
 
@@ -633,9 +631,6 @@ function RecipeEditor() {
       }
       await upsertRecipe(draftRecipe)
       lastSnapRef.current = snap
-      const now = new Date()
-      const clock = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
-      setAutoSaveText(`已自动保存 ${clock}`)
     }, 800)
 
     return () => window.clearTimeout(handle)
@@ -967,11 +962,10 @@ function RecipeEditor() {
 
         {/* Prep bowls */}
         <section className="mb-8" aria-labelledby="edit-bowls-heading">
-          <div className="flex items-baseline justify-between gap-3 mb-3">
+          <div className="mb-3">
             <h2 id="edit-bowls-heading" className="text-base font-bold text-ink m-0 tabular-nums">
               {editBowlCount > 0 ? `用料（${editBowlCount} 碗）` : '用料'}
             </h2>
-            <span className="text-xs text-ink-muted text-right">按下锅顺序装碗，按住把手拖动排序</span>
           </div>
 
           <DndContext
@@ -1015,18 +1009,14 @@ function RecipeEditor() {
             <Plus className="w-4 h-4" aria-hidden="true" />
             <span>再加一碗</span>
           </button>
-          <p className="mt-2 mb-0 text-xs text-ink-muted text-center">
-            调料不用装碗：把名字选成「调料」，它会单独摆在调料架上。
-          </p>
         </section>
 
         {/* Steps */}
         <section className="mb-6" aria-labelledby="edit-steps-heading">
-          <div className="flex items-baseline justify-between gap-3 mb-1">
+          <div className="mb-1">
             <h2 id="edit-steps-heading" className="text-base font-bold text-ink m-0 tabular-nums">
               步骤（{stepCards.length}）
             </h2>
-            <span className="text-xs text-ink-muted text-right">需要时再标火候和计时</span>
           </div>
 
           <DndContext
@@ -1072,14 +1062,11 @@ function RecipeEditor() {
 
       {/* Sticky save bar */}
       <div className="fixed bottom-0 left-0 right-0 z-30 bg-surface border-t border-line safe-bottom-bar">
-        <div className="max-w-3xl mx-auto px-3 py-2.5 flex items-center gap-3">
-          <span className="flex-1 min-w-0 text-xs text-ink-muted tabular-nums" aria-live="polite">
-            {autoSaveText}
-          </span>
+        <div className="max-w-3xl mx-auto px-3 py-2.5 flex items-center justify-end">
           <button
             type="button"
             onClick={() => void handleSaveFinish()}
-            className="btn btn-primary !min-h-12 px-8 sm:px-10 text-base"
+            className="btn btn-primary !min-h-12 w-full sm:w-auto sm:px-10 text-base"
           >
             <Check className="w-5 h-5" aria-hidden="true" />
             <span>完成</span>

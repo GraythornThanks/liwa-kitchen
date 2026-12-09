@@ -69,9 +69,8 @@ export function Bowl({ batch, index, ready = false, onToggle }: BowlProps) {
 export function SeasoningShelf({ batch }: { batch: IngredientBowl }) {
   return (
     <div>
-      <div className="flex items-baseline justify-between mb-2">
+      <div className="mb-2">
         <span className="font-display text-lg text-amber-shelf">调料</span>
-        <span className="text-xs text-ink-muted">从柜子里拿出来，摆在灶台边</span>
       </div>
       <div className="shelf">
         {batch.items.map((item, i) => (

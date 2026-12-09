@@ -185,14 +185,10 @@ export default function RecipeDetailPage() {
 
           {/* Steps */}
           <section className="lg:col-span-7" aria-labelledby="steps-heading">
-            <div className="flex items-baseline justify-between gap-3 mb-1">
+            <div className="mb-1">
               <h2 id="steps-heading" className="text-base font-bold text-ink m-0 tabular-nums">
                 步骤（{recipe.steps.length}）
               </h2>
-              <span className="inline-flex items-center gap-1 text-xs text-ink-muted">
-                <Timer className="w-3.5 h-3.5 text-rim" aria-hidden="true" />
-                点时间就开始倒计时
-              </span>
             </div>
 
             {recipe.steps.length === 0 ? (

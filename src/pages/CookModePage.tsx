@@ -168,12 +168,11 @@ export default function CookModePage() {
         {/* Prep bowls: tap each one once it is ready */}
         {batches.length > 0 && (
           <section className="mb-6" aria-labelledby="prep-heading">
-            <div className="flex items-baseline justify-between mb-3">
+            <div className="mb-3">
               <h2 id="prep-heading" className="text-sm font-bold text-ink m-0 tabular-nums">
                 备齐 {readyBowls.length}/{batches.length}
                 {prepBowlCount > 0 && <span className="font-normal text-ink-muted">，共 {prepBowlCount} 碗</span>}
               </h2>
-              <span className="text-xs text-ink-muted">备好一碗点一下</span>
             </div>
             {prepBatches.length > 0 && (
               <div className="flex gap-3 overflow-x-auto no-scrollbar -mx-4 px-4 sm:-mx-6 sm:px-6 pb-1 items-start">

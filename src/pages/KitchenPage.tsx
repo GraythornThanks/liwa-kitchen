@@ -561,9 +561,6 @@ export default function KitchenPage() {
             </div>
 
             <div>
-              <p className="m-0 mb-2 text-sm text-ink-muted">
-                常放{selectedZone}的，点一下入库，再点一下算用完。
-              </p>
               <div role="group" aria-label={`${selectedZone}常用食材`} className="flex flex-wrap gap-1.5">
                 {(quickFridgePicks[selectedZone] || []).map((name) => {
                   const stocked = fridgeNameSet.has(name)

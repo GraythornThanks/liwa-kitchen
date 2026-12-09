@@ -163,10 +163,9 @@ export default function TagsManagePage() {
         </section>
 
         <section aria-labelledby="tag-order-heading">
-          <h2 id="tag-order-heading" className="text-base font-bold text-ink m-0">
-            排序
+          <h2 id="tag-order-heading" className="text-base font-bold text-ink m-0 mb-3">
+            菜本分类按该顺序显示
           </h2>
-          <p className="text-sm text-ink-muted mt-1 mb-3">按住左边的把手上下拖，菜本里的分类按这个顺序显示。</p>
 
           {managedTags.length === 0 ? (
             <p className="text-sm text-ink-muted m-0">还没有分类。在上面建一个，比如「猪肉」或「素菜」。</p>

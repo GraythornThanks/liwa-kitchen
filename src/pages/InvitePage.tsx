@@ -125,7 +125,6 @@ export default function InvitePage() {
   }
 
   const isOpen = event?.status === 'open'
-  const myDishes = (event?.orderedDishes || []).filter(d => isOrderedByMe(d))
 
   return (
     <AppShell hideNav>
@@ -236,12 +235,6 @@ export default function InvitePage() {
                 </button>
               ))}
             </div>
-
-            {myDishes.length > 0 && (
-              <p className="text-sm text-glaze font-semibold m-0 mb-2.5 mt-1 tabular-nums">
-                你点了 {myDishes.length} 道，点错了再按一次可以取消。
-              </p>
-            )}
 
             {filteredRecipes.length === 0 ? (
               <p className="py-12 text-center text-sm text-ink-muted">没有找到这道菜，换个词试试。</p>

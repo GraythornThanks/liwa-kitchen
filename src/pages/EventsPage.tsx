@@ -108,7 +108,7 @@ export default function EventsPage() {
 
   return (
     <AppShell>
-      <header className="flex items-center justify-between gap-2 pt-1 mb-1">
+      <header className="flex items-center justify-between gap-2 pt-1 mb-4">
         <h1 className="font-display text-[2rem] leading-none text-rim m-0 lg:text-[2.25rem]">饭局</h1>
         <div className="flex items-center gap-0.5">
           <button
@@ -125,9 +125,6 @@ export default function EventsPage() {
           </button>
         </div>
       </header>
-      <p className="text-sm text-ink-muted m-0 mb-4 max-w-[36em]">
-        把点菜链接发到微信群，朋友不用装 App 就能点菜、附议、报忌口。
-      </p>
 
       {ongoingEvents.length > 1 && (
         <div role="group" aria-label="切换饭局" className="flex gap-1.5 overflow-x-auto no-scrollbar mb-3 -mx-4 px-4 sm:mx-0 sm:px-0">
@@ -150,11 +147,7 @@ export default function EventsPage() {
         <div className="py-16 text-center">
           <CalendarHeart className="w-11 h-11 text-rim/30 mx-auto mb-3" aria-hidden="true" />
           <p className="font-display text-2xl text-ink m-0">还没有饭局</p>
-          <p className="text-sm text-ink-muted mt-2 mb-5">建一场周末小聚，把链接发到群里，大家一起点菜。</p>
-          <button type="button" onClick={() => setCreateOpen(true)} className="btn btn-primary">
-            <Plus className="w-4 h-4" aria-hidden="true" />
-            新建饭局
-          </button>
+          <p className="text-sm text-ink-muted mt-2 mb-0">建一场周末小聚，把链接发到群里，大家一起点菜。</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -349,9 +342,7 @@ export default function EventsPage() {
 
           {/* Next steps */}
           <aside className="lg:col-span-4 lg:sticky lg:top-4 flex flex-col gap-5">
-            <section aria-labelledby="share-heading">
-              <h2 id="share-heading" className="text-base font-bold text-ink m-0 mb-1">发到微信群</h2>
-              <p className="text-[0.8125rem] text-ink-muted m-0 mb-3">朋友点开链接就能点菜，不用安装。</p>
+            <section aria-label="分享点菜链接">
               <div className="grid grid-cols-2 lg:grid-cols-1 gap-2">
                 <button type="button" onClick={() => void handleCopyInviteLink()} className="btn btn-primary">
                   <Link2 className="w-4 h-4" aria-hidden="true" />
@@ -458,46 +449,38 @@ export default function EventsPage() {
           }}
           className="flex flex-col gap-4"
         >
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="new-event-title" className="text-sm font-semibold text-ink">叫什么</label>
-            <input
-              id="new-event-title"
-              type="text"
-              value={newTitle}
-              onChange={e => setNewTitle(e.target.value)}
-              placeholder="比如：周六老同学小聚"
-              autoFocus
-              className="field"
-            />
-          </div>
+          <input
+            id="new-event-title"
+            type="text"
+            value={newTitle}
+            onChange={e => setNewTitle(e.target.value)}
+            placeholder="比如：周六老同学小聚"
+            aria-label="饭局名称"
+            autoFocus
+            className="field"
+          />
 
           <div className="flex items-center justify-between gap-3">
-            <div className="flex flex-col gap-1.5">
-              <span className="text-sm font-semibold text-ink">哪天吃</span>
-              <MealDatePicker value={newDate} onChange={setNewDate} />
-            </div>
+            <MealDatePicker value={newDate} onChange={setNewDate} />
 
-            <div className="flex flex-col gap-1.5">
-              <span className="text-sm font-semibold text-ink">几个人</span>
-              <div className="inline-flex items-center rounded-full border-[1.5px] border-line bg-surface">
-                <button
-                  type="button"
-                  onClick={() => setNewGuests(g => Math.max(1, g - 1))}
-                  aria-label="少一个人"
-                  className="w-10 h-10 rounded-full text-ink flex items-center justify-center cursor-pointer hover:bg-surface-subtle"
-                >
-                  <Minus className="w-3.5 h-3.5" aria-hidden="true" />
-                </button>
-                <span className="font-display text-xl leading-none tabular-nums w-8 text-center" aria-live="polite">{newGuests}</span>
-                <button
-                  type="button"
-                  onClick={() => setNewGuests(g => Math.min(30, g + 1))}
-                  aria-label="多一个人"
-                  className="w-10 h-10 rounded-full text-ink flex items-center justify-center cursor-pointer hover:bg-surface-subtle"
-                >
-                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                </button>
-              </div>
+            <div className="inline-flex items-center rounded-full border-[1.5px] border-line bg-surface">
+              <button
+                type="button"
+                onClick={() => setNewGuests(g => Math.max(1, g - 1))}
+                aria-label="少一个人"
+                className="w-10 h-10 rounded-full text-ink flex items-center justify-center cursor-pointer hover:bg-surface-subtle"
+              >
+                <Minus className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+              <span className="font-display text-xl leading-none tabular-nums w-8 text-center" aria-live="polite">{newGuests}</span>
+              <button
+                type="button"
+                onClick={() => setNewGuests(g => Math.min(30, g + 1))}
+                aria-label="多一个人"
+                className="w-10 h-10 rounded-full text-ink flex items-center justify-center cursor-pointer hover:bg-surface-subtle"
+              >
+                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
             </div>
           </div>
 

@@ -118,9 +118,6 @@ export default function LoginPage() {
             <img src="/icon.svg" alt="" width={34} height={34} className="w-8 h-8 rounded-lg" />
             <h1 className="font-display text-[2.125rem] leading-none text-rim m-0">李娃厨房</h1>
           </div>
-          <p className="text-sm text-ink-muted mt-2 mb-0">
-            登录账号进入私房菜本、饭局与买菜清单
-          </p>
         </header>
 
         <section className="bg-surface border-[1.5px] border-line border-t-4 border-t-rim rounded-xl p-5 sm:p-6">
@@ -264,12 +261,9 @@ export default function LoginPage() {
                   enterKeyHint="done"
                   required
                   aria-invalid={Boolean(errorMsg) || undefined}
-                  aria-describedby={errorMsg ? 'login-error' : 'login-token-hint'}
+                  aria-describedby={errorMsg ? 'login-error' : undefined}
                   className="field font-mono !text-base"
                 />
-                <span id="login-token-hint" className="text-xs text-ink-muted">
-                  粘贴在「管理 → 访问令牌」中签发的令牌。
-                </span>
               </div>
             )}
 
@@ -294,10 +288,6 @@ export default function LoginPage() {
             </button>
           </form>
         </section>
-
-        <p className="text-xs text-ink-muted leading-relaxed mt-5 mb-0">
-          受邀好友点菜无需登录，直接打开群里分享的饭局点菜链接即可。
-        </p>
       </main>
     </div>
   )
