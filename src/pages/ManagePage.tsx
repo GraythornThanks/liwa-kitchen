@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Capacitor } from '@capacitor/core'
 import {
+  ChevronDown,
   Copy,
   Download,
   ExternalLink,
@@ -99,11 +100,13 @@ export default function ManagePage() {
   const [savingPassword, setSavingPassword] = useState(false)
 
   // Additional user creation states
+  const [showCreateUserForm, setShowCreateUserForm] = useState(false)
   const [newUsername, setNewUsername] = useState('')
   const [newUserPassword, setNewUserPassword] = useState('')
   const [creatingUser, setCreatingUser] = useState(false)
 
   // API Token states
+  const [showIssueTokenForm, setShowIssueTokenForm] = useState(false)
   const [tokenName, setTokenName] = useState('')
   const [tokenExpiryDays, setTokenExpiryDays] = useState<number>(0)
   const [issuingToken, setIssuingToken] = useState(false)
@@ -114,6 +117,7 @@ export default function ManagePage() {
   const [tabooContent, setTabooContent] = useState('')
   const [newStaple, setNewStaple] = useState('')
   const [newAisle, setNewAisle] = useState('')
+  const [showZoneBindForm, setShowZoneBindForm] = useState(false)
   const [zoneIngName, setZoneIngName] = useState('')
   const [zoneTarget, setZoneTarget] = useState(aisleCategories[0] || '蔬果区')
 
@@ -169,6 +173,7 @@ export default function ManagePage() {
       }
       setNewUsername('')
       setNewUserPassword('')
+      setShowCreateUserForm(false)
       toast('新账号已创建', 'success')
     } finally {
       setCreatingUser(false)
@@ -186,6 +191,7 @@ export default function ManagePage() {
       }
       setNewlyIssuedToken(res.rawToken)
       setTokenName('')
+      setShowIssueTokenForm(false)
       toast('访问令牌已生成，请及时复制保存', 'success')
     } finally {
       setIssuingToken(false)
@@ -257,133 +263,443 @@ export default function ManagePage() {
 
   return (
     <AppShell>
-      <div className="max-w-4xl pb-8">
-        <header className="flex items-center justify-between gap-3 pt-1 mb-2">
+      <div className="max-w-2xl pb-10">
+        <header className="pt-1 mb-4">
           <h1 className="font-display text-[2rem] leading-none text-rim m-0 lg:text-[2.25rem]">管理</h1>
-          <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-glaze">
-            <span className="w-2 h-2 rounded-full bg-glaze" aria-hidden="true" />
-            {user?.username || 'admin'} 已登录
-          </span>
         </header>
 
-        {/* Account & password security */}
-        <SettingsSection
-          id="account"
-          title="账号与密码"
-          hint="进入厨房主页与 App 均需登录账号，确保私房菜本与饭局不被外人改动。"
-          first
+        {/* Current Account Strip */}
+        <section
+          aria-label="当前账号"
+          className="panel border-t-[3px] border-t-rim px-4 py-3.5 mb-5 flex flex-wrap items-center justify-between gap-3"
         >
-          <div className="flex flex-col gap-6">
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-line">
-              <div className="min-w-0">
-                <div className="text-xs text-ink-muted">
-                  当前登录（{authType === 'api_token' ? '访问令牌会话' : '账号密码会话'}）
-                </div>
-                <div className="text-lg font-bold text-rim">{user?.username || 'admin'}</div>
+          <div className="min-w-0">
+            <div className="inline-flex items-center gap-1.5 text-xs text-ink-muted">
+              <span className="w-2 h-2 rounded-full bg-glaze shrink-0" aria-hidden="true" />
+              <span>当前登录（{authType === 'api_token' ? '访问令牌会话' : '账号密码会话'}）</span>
+            </div>
+            <div className="text-lg font-bold text-rim leading-snug truncate mt-0.5">
+              {user?.username || 'admin'}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleLogout()}
+            className="btn btn-sm btn-quiet text-chili hover:text-chili-deep hover:border-chili shrink-0"
+          >
+            <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+            退出登录
+          </button>
+        </section>
+
+        {/* Friend Invite Link — high frequency, kept directly actionable */}
+        <section aria-labelledby="invite-heading" className="panel px-4 py-4 mb-5">
+          <div className="flex items-baseline justify-between gap-2 mb-2.5">
+            <h2 id="invite-heading" className="text-base font-bold text-ink m-0">
+              好友点菜链接
+            </h2>
+            {inviteToken && (
+              <code className="font-mono text-xs text-ink-muted">{inviteToken}</code>
+            )}
+          </div>
+          <code className="block font-mono text-xs sm:text-sm text-ink bg-surface-subtle rounded-lg px-3 py-2.5 break-all mb-3">
+            {buildInviteUrl()}
+          </code>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={async () => {
+                await deviceAdapter.copyText(buildInviteUrl())
+                toast('点菜链接已复制', 'success')
+              }}
+              className="btn btn-sm btn-primary"
+            >
+              <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+              复制链接
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                await rotateInviteToken()
+                toast('已换新链接，旧链接已失效', 'success')
+              }}
+              className="btn btn-sm btn-quiet text-chili hover:text-chili-deep hover:border-chili"
+            >
+              <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+              换新链接
+            </button>
+          </div>
+        </section>
+
+        {/* Kitchen Preferences Group (Collapsible Rows) */}
+        <section aria-labelledby="kitchen-prefs-heading" className="mb-5">
+          <h2 id="kitchen-prefs-heading" className="text-xs font-bold text-ink-muted m-0 mb-2 px-1">
+            厨房设置
+          </h2>
+          <div className="panel divide-y divide-line">
+            {/* Friend taboos */}
+            <CollapsibleRow
+              title="好友忌口"
+              summary={friendTaboos.length > 0 ? `${friendTaboos.length} 条` : '未设置'}
+            >
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  void handleAddTaboo()
+                }}
+                className="grid grid-cols-[minmax(0,6.5rem)_minmax(0,1fr)] sm:grid-cols-[7.5rem_minmax(0,1fr)_auto] gap-2"
+              >
+                <input
+                  type="text"
+                  value={tabooPerson}
+                  onChange={e => setTabooPerson(e.target.value)}
+                  placeholder="谁（可不填）"
+                  aria-label="好友名字"
+                  className="field"
+                />
+                <input
+                  type="text"
+                  value={tabooContent}
+                  onChange={e => setTabooContent(e.target.value)}
+                  placeholder="不吃什么，如：香菜"
+                  aria-label="忌口内容"
+                  className="field"
+                />
+                <button type="submit" className="btn btn-sm btn-quiet col-span-2 sm:col-span-1 sm:!min-h-11">
+                  <Plus className="w-4 h-4" aria-hidden="true" />
+                  添加忌口
+                </button>
+              </form>
+
+              {groupedTaboos.length > 0 && (
+                <ul className="list-none m-0 mt-3 p-0 border-t border-line">
+                  {groupedTaboos.flatMap(([person, rules]) =>
+                    rules.map(r => (
+                      <li key={r} className="flex items-center gap-3 py-1 border-b border-line last:border-b-0">
+                        <span
+                          className={`w-20 shrink-0 truncate text-sm font-bold ${
+                            person === '通用忌口' ? 'text-ink-muted' : 'text-ink'
+                          }`}
+                        >
+                          {person === '通用忌口' ? '所有人' : person}
+                        </span>
+                        <span className="flex-1 min-w-0 text-sm text-ink">
+                          {r.replace(/^[^：:]+[：:]/, '')}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void removeFriendTaboo(r)}
+                          aria-label={`移除忌口 ${r}`}
+                          className="icon-btn shrink-0 text-ink-muted hover:!text-chili"
+                        >
+                          <X className="w-[18px] h-[18px]" aria-hidden="true" />
+                        </button>
+                      </li>
+                    )),
+                  )}
+                </ul>
+              )}
+            </CollapsibleRow>
+
+            {/* Shopping aisles & ingredient zone bindings */}
+            <CollapsibleRow
+              title="买菜分区"
+              summary={`${aisleCategories.length} 个分区`}
+            >
+              <div className="flex flex-wrap gap-1.5">
+                {aisleCategories.map(cat => (
+                  <RemovableToken
+                    key={cat}
+                    label={cat}
+                    removeLabel={`删除分区 ${cat}`}
+                    onRemove={aisleCategories.length > 1 ? () => void removeAisleCategory(cat) : undefined}
+                  />
+                ))}
               </div>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  if (newAisle.trim()) {
+                    void addAisleCategory(newAisle)
+                    setNewAisle('')
+                  }
+                }}
+                className="flex gap-2 mt-3"
+              >
+                <input
+                  type="text"
+                  value={newAisle}
+                  onChange={e => setNewAisle(e.target.value)}
+                  placeholder="新分区名，如：冻品区"
+                  aria-label="新分区名"
+                  className="field flex-1 min-w-0"
+                />
+                <button type="submit" className="btn btn-quiet shrink-0">
+                  添加分区
+                </button>
+              </form>
+
+              <div className="mt-4 pt-3.5 border-t border-line">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-bold text-ink tabular-nums">
+                    指定食材所在分区{zoneEntries.length > 0 ? `（${zoneEntries.length}）` : ''}
+                  </span>
+                  <button
+                    type="button"
+                    aria-expanded={showZoneBindForm}
+                    onClick={() => setShowZoneBindForm(v => !v)}
+                    className="btn btn-sm btn-quiet"
+                  >
+                    {showZoneBindForm ? (
+                      <>
+                        <X className="w-3.5 h-3.5" aria-hidden="true" />
+                        收起
+                      </>
+                    ) : (
+                      <>
+                        <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                        指定食材
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {showZoneBindForm && (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault()
+                      if (!zoneIngName.trim()) return
+                      await setIngredientZone(zoneIngName, zoneTarget)
+                      setZoneIngName('')
+                      toast('已指定食材分区', 'success')
+                    }}
+                    className="grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1fr)_9.5rem_auto] gap-2 mt-3"
+                  >
+                    <input
+                      type="text"
+                      value={zoneIngName}
+                      onChange={e => setZoneIngName(e.target.value)}
+                      placeholder="食材名"
+                      aria-label="食材名"
+                      className="field"
+                    />
+                    <select
+                      value={zoneTarget}
+                      onChange={e => setZoneTarget(e.target.value)}
+                      aria-label="选择目标分区"
+                      className="field !w-auto sm:!w-full"
+                    >
+                      {aisleCategories.map(c => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                    <button type="submit" className="btn btn-quiet col-span-2 sm:col-span-1">
+                      保存
+                    </button>
+                  </form>
+                )}
+
+                {zoneEntries.length > 0 && (
+                  <ul className="list-none m-0 mt-2.5 p-0 border-t border-line">
+                    {zoneEntries.map(([ing, zone]) => (
+                      <li key={ing} className="flex items-center gap-3 py-1 border-b border-line last:border-b-0">
+                        <span className="flex-1 min-w-0 text-sm font-semibold text-ink truncate">{ing}</span>
+                        <span className="text-xs text-ink-muted shrink-0">归入 {zone}</span>
+                        <button
+                          type="button"
+                          onClick={() => void removeIngredientZone(ing)}
+                          aria-label={`解除 ${ing} 分区绑定`}
+                          className="icon-btn shrink-0 text-ink-muted hover:!text-chili"
+                        >
+                          <X className="w-[18px] h-[18px]" aria-hidden="true" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </CollapsibleRow>
+
+            {/* Pantry staples */}
+            <CollapsibleRow
+              title="常备调料"
+              summary={`${pantryStaples.length} 样`}
+            >
+              {pantryStaples.length > 0 ? (
+                <div className="shelf">
+                  {pantryStaples.map(s => (
+                    <span key={s} className="shelf-item inline-flex items-center gap-0.5 !pr-0.5">
+                      <span>{s}</span>
+                      <button
+                        type="button"
+                        onClick={() => void removePantryStaple(s)}
+                        aria-label={`移除常备 ${s}`}
+                        className="relative inline-flex items-center justify-center w-6 h-6 min-h-0 rounded-full text-amber-shelf hover:text-chili hover:bg-chili-tint cursor-pointer after:absolute after:-inset-2.5 after:content-['']"
+                      >
+                        <X className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm text-ink-muted m-0">调料架是空的。</p>
+              )}
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  if (newStaple.trim()) {
+                    void addPantryStaple(newStaple)
+                    setNewStaple('')
+                  }
+                }}
+                className="flex gap-2 mt-3.5"
+              >
+                <input
+                  type="text"
+                  value={newStaple}
+                  onChange={e => setNewStaple(e.target.value)}
+                  placeholder="调料名，如：花椒"
+                  aria-label="新常备调料"
+                  className="field flex-1 min-w-0"
+                />
+                <button type="submit" className="btn btn-quiet shrink-0">
+                  添加
+                </button>
+              </form>
               <button
                 type="button"
-                onClick={() => void handleLogout()}
-                className="btn btn-sm btn-quiet text-chili hover:text-chili-deep hover:border-chili shrink-0"
+                onClick={() => void resetDefaultPantryStaples().then(() => toast('已恢复默认常备调料'))}
+                className="btn btn-sm -ml-3 mt-1.5 text-ink-muted hover:text-rim"
               >
-                <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-                退出登录
+                恢复默认调料
               </button>
-            </div>
+            </CollapsibleRow>
 
-            {/* Change password form */}
-            <form
-              method="post"
-              action="/api/kitchen-sync"
-              aria-labelledby="pw-change-heading"
-              onSubmit={(e) => {
-                e.preventDefault()
-                void handleChangePassword()
-              }}
-              className="flex flex-col gap-3"
+            {/* Backup & export */}
+            <CollapsibleRow
+              title="备份与导出"
+              summary={`${recipes.length} 道菜`}
             >
-              <h3 id="pw-change-heading" className="text-sm font-bold text-ink m-0">
-                修改当前账号密码
-              </h3>
-              <input
-                type="text"
-                name="username"
-                value={user?.username || 'admin'}
-                readOnly
-                autoComplete="username"
-                tabIndex={-1}
-                aria-hidden="true"
-                className="sr-only"
-              />
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="flex flex-col gap-1">
-                  <label htmlFor="current-password" className="text-xs font-semibold text-ink-muted">
-                    当前密码
-                  </label>
-                  <input
-                    id="current-password"
-                    name="currentPassword"
-                    type="password"
-                    value={currentPassword}
-                    onChange={e => setCurrentPassword(e.target.value)}
-                    autoComplete="current-password"
-                    required
-                    className="field !text-base"
-                  />
-                </div>
-                <div className="flex flex-col gap-1">
-                  <div className="flex items-center justify-between">
-                    <label htmlFor="new-password" className="text-xs font-semibold text-ink-muted">
-                      新密码（至少 4 位）
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => setShowNewPassword(v => !v)}
-                      aria-pressed={showNewPassword}
-                      aria-label={showNewPassword ? '隐藏新密码' : '显示新密码'}
-                      className="inline-flex items-center gap-1 text-xs text-ink-muted hover:text-rim cursor-pointer min-h-0"
-                    >
-                      {showNewPassword ? (
-                        <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
-                      ) : (
-                        <Eye className="w-3.5 h-3.5" aria-hidden="true" />
-                      )}
-                      <span>{showNewPassword ? '隐藏' : '显示'}</span>
-                    </button>
-                  </div>
-                  <input
-                    id="new-password"
-                    name="newPassword"
-                    type={showNewPassword ? 'text' : 'password'}
-                    value={newPassword}
-                    onChange={e => setNewPassword(e.target.value)}
-                    autoComplete="new-password"
-                    minLength={4}
-                    required
-                    className="field !text-base"
-                  />
-                </div>
-              </div>
-              <div>
-                <button type="submit" disabled={savingPassword} className="btn btn-quiet">
-                  {savingPassword ? '正在更新…' : '更新密码'}
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={handleExportJson} className="btn btn-sm btn-quiet">
+                  <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                  导出 JSON 备份
+                </button>
+                <button type="button" onClick={handleExportMarkdown} className="btn btn-sm btn-quiet">
+                  <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                  导出 Markdown 菜谱
+                </button>
+                <button type="button" onClick={() => setImportOpen(true)} className="btn btn-sm btn-quiet">
+                  <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                  导入备份
                 </button>
               </div>
-            </form>
+            </CollapsibleRow>
+          </div>
+        </section>
 
-            {/* Multi-account management */}
-            <div className="pt-4 border-t border-line flex flex-col gap-3">
-              <h3 id="users-list-heading" className="text-sm font-bold text-ink m-0">
-                系统账号（{users.length || 1}）
-              </h3>
+        {/* Account & Security Group (Collapsible Rows) */}
+        <section aria-labelledby="security-group-heading" className="mb-5">
+          <h2 id="security-group-heading" className="text-xs font-bold text-ink-muted m-0 mb-2 px-1">
+            账号与安全
+          </h2>
+          <div className="panel divide-y divide-line">
+            {/* Change password */}
+            <CollapsibleRow title="修改密码">
+              <form
+                method="post"
+                action="/api/kitchen-sync"
+                aria-label="修改当前账号密码"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  void handleChangePassword()
+                }}
+                className="flex flex-col gap-3"
+              >
+                <input
+                  type="text"
+                  name="username"
+                  value={user?.username || 'admin'}
+                  readOnly
+                  autoComplete="username"
+                  tabIndex={-1}
+                  aria-hidden="true"
+                  className="sr-only"
+                />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor="current-password" className="text-xs font-semibold text-ink-muted">
+                      当前密码
+                    </label>
+                    <input
+                      id="current-password"
+                      name="currentPassword"
+                      type="password"
+                      value={currentPassword}
+                      onChange={e => setCurrentPassword(e.target.value)}
+                      autoComplete="current-password"
+                      required
+                      className="field !text-base"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <div className="flex items-center justify-between">
+                      <label htmlFor="new-password" className="text-xs font-semibold text-ink-muted">
+                        新密码（至少 4 位）
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setShowNewPassword(v => !v)}
+                        aria-pressed={showNewPassword}
+                        aria-label={showNewPassword ? '隐藏新密码' : '显示新密码'}
+                        className="inline-flex items-center gap-1 text-xs text-ink-muted hover:text-rim cursor-pointer min-h-0"
+                      >
+                        {showNewPassword ? (
+                          <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
+                        ) : (
+                          <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                        )}
+                        <span>{showNewPassword ? '隐藏' : '显示'}</span>
+                      </button>
+                    </div>
+                    <input
+                      id="new-password"
+                      name="newPassword"
+                      type={showNewPassword ? 'text' : 'password'}
+                      value={newPassword}
+                      onChange={e => setNewPassword(e.target.value)}
+                      autoComplete="new-password"
+                      minLength={4}
+                      required
+                      className="field !text-base"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <button type="submit" disabled={savingPassword} className="btn btn-sm btn-primary">
+                    {savingPassword ? '正在更新…' : '更新密码'}
+                  </button>
+                </div>
+              </form>
+            </CollapsibleRow>
+
+            {/* System accounts */}
+            <CollapsibleRow
+              title="系统账号"
+              summary={`${users.length || 1} 个`}
+            >
               {users.length > 0 && (
-                <ul className="list-none m-0 p-0 border-t border-line">
+                <ul className="list-none m-0 p-0 border-b border-line mb-3">
                   {users.map((u) => {
                     const isSelf = u.id === user?.id || u.username === user?.username
                     return (
-                      <li key={u.id} className="flex items-center justify-between gap-3 py-2 border-b border-line">
+                      <li key={u.id} className="flex items-center justify-between gap-3 py-2 border-t border-line first:border-t-0">
                         <div className="flex items-center gap-2 min-w-0">
-                          <span className="text-[0.9375rem] font-semibold text-ink truncate">
+                          <span className="text-sm font-semibold text-ink truncate">
                             {u.username}
                           </span>
                           {isSelf && (
@@ -416,24 +732,18 @@ export default function ManagePage() {
                 </ul>
               )}
 
-              <form
-                method="post"
-                action="/api/kitchen-sync"
-                aria-labelledby="create-user-heading"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  void handleCreateUser()
-                }}
-                className="flex flex-col gap-2 mt-1"
-              >
-                <span id="create-user-heading" className="text-xs font-semibold text-ink-muted">
-                  添加家人或备用账号
-                </span>
-                <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2">
-                  <div className="flex flex-col gap-1">
-                    <label htmlFor="create-username" className="sr-only">
-                      新账号名
-                    </label>
+              {showCreateUserForm ? (
+                <form
+                  method="post"
+                  action="/api/kitchen-sync"
+                  aria-label="创建新账号"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    void handleCreateUser()
+                  }}
+                  className="flex flex-col gap-2.5"
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <input
                       id="create-username"
                       name="newAccountUsername"
@@ -441,6 +751,7 @@ export default function ManagePage() {
                       value={newUsername}
                       onChange={e => setNewUsername(e.target.value)}
                       placeholder="新账号名"
+                      aria-label="新账号名"
                       autoComplete="off"
                       autoCorrect="off"
                       autoCapitalize="none"
@@ -448,11 +759,6 @@ export default function ManagePage() {
                       required
                       className="field !text-base"
                     />
-                  </div>
-                  <div className="flex flex-col gap-1">
-                    <label htmlFor="create-user-password" className="sr-only">
-                      新账号初始密码
-                    </label>
                     <input
                       id="create-user-password"
                       name="newAccountPassword"
@@ -460,446 +766,197 @@ export default function ManagePage() {
                       value={newUserPassword}
                       onChange={e => setNewUserPassword(e.target.value)}
                       placeholder="初始密码（至少 4 位）"
+                      aria-label="新账号初始密码"
                       autoComplete="new-password"
                       minLength={4}
                       required
                       className="field !text-base"
                     />
                   </div>
-                  <button type="submit" disabled={creatingUser} className="btn btn-quiet shrink-0">
-                    <UserPlus className="w-4 h-4" aria-hidden="true" />
-                    <span>{creatingUser ? '创建中…' : '创建账号'}</span>
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        </SettingsSection>
-
-        {/* API Access Tokens */}
-        <SettingsSection
-          id="tokens"
-          title="访问令牌"
-          hint="签发独立令牌，可用于备用设备免密登录，或在脚本请求头中携带 Authorization: Bearer <令牌> 访问同步接口。"
-        >
-          <div className="flex flex-col gap-4">
-            <form
-              method="post"
-              action="/api/kitchen-sync"
-              aria-labelledby="issue-token-heading"
-              onSubmit={(e) => {
-                e.preventDefault()
-                void handleIssueToken()
-              }}
-              className="flex flex-col gap-3"
-            >
-              <div className="flex flex-col gap-1">
-                <label htmlFor="token-name" id="issue-token-heading" className="text-sm font-semibold text-ink">
-                  令牌用途名称
-                </label>
-                <input
-                  id="token-name"
-                  name="tokenName"
-                  type="text"
-                  value={tokenName}
-                  onChange={e => setTokenName(e.target.value)}
-                  placeholder="例如：厨房平板、自动化备份脚本"
-                  autoComplete="off"
-                  required
-                  className="field !text-base"
-                />
-              </div>
-
-              <fieldset className="border-0 p-0 m-0 flex flex-col gap-1.5">
-                <legend className="text-xs font-semibold text-ink-muted p-0 mb-1">有效期</legend>
-                <div className="flex flex-wrap items-center gap-4">
-                  {TOKEN_EXPIRY_CHOICES.map(choice => (
-                    <div key={choice.value} className="inline-flex items-center gap-1.5">
-                      <input
-                        type="radio"
-                        id={`token-exp-${choice.value}`}
-                        name="tokenExpiryDays"
-                        value={choice.value}
-                        checked={tokenExpiryDays === choice.value}
-                        onChange={() => setTokenExpiryDays(choice.value)}
-                        className="accent-rim w-4 h-4 cursor-pointer"
-                      />
-                      <label
-                        htmlFor={`token-exp-${choice.value}`}
-                        className="text-sm text-ink cursor-pointer"
-                      >
-                        {choice.label}
-                      </label>
-                    </div>
-                  ))}
-                </div>
-              </fieldset>
-
-              <div>
-                <button type="submit" disabled={issuingToken} className="btn btn-primary">
-                  <KeyRound className="w-4 h-4" aria-hidden="true" />
-                  <span>{issuingToken ? '正在签发…' : '签发新令牌'}</span>
+                  <div className="flex items-center gap-2">
+                    <button type="submit" disabled={creatingUser} className="btn btn-sm btn-primary">
+                      <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{creatingUser ? '创建中…' : '创建账号'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowCreateUserForm(false)}
+                      className="btn btn-sm btn-quiet"
+                    >
+                      取消
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowCreateUserForm(true)}
+                  className="btn btn-sm btn-quiet"
+                >
+                  <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                  新增账号
                 </button>
-              </div>
-            </form>
-
-            {newlyIssuedToken && (
-              <div
-                role="status"
-                aria-live="polite"
-                className="rounded-xl bg-glaze-tint border-[1.5px] border-glaze/40 p-4 flex flex-col gap-2.5"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-bold text-glaze">
-                    新令牌已生成（仅本次显示完整明文，请立即复制保存）
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setNewlyIssuedToken('')}
-                    aria-label="关闭明文提示"
-                    className="text-xs text-ink-muted hover:text-ink cursor-pointer min-h-0"
-                  >
-                    已知晓
-                  </button>
-                </div>
-                <code className="block font-mono text-sm text-ink bg-surface rounded-lg px-3 py-2.5 break-all border border-line">
-                  {newlyIssuedToken}
-                </code>
-                <div>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await deviceAdapter.copyText(newlyIssuedToken)
-                      toast('访问令牌已复制', 'success')
-                    }}
-                    className="btn btn-sm btn-glaze"
-                  >
-                    <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                    复制令牌
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {apiTokens.length === 0 ? (
-              <p className="text-sm text-ink-muted m-0">当前尚未签发任何访问令牌。</p>
-            ) : (
-              <ul className="list-none m-0 p-0 border-t border-line">
-                {apiTokens.map(tok => (
-                  <li
-                    key={tok.id}
-                    className="flex flex-wrap items-center justify-between gap-3 py-2.5 border-b border-line"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-[0.9375rem] font-bold text-ink">{tok.name}</span>
-                        <code className="font-mono text-xs text-ink-muted bg-surface-subtle px-2 py-0.5 rounded">
-                          {tok.tokenPrefix}
-                        </code>
-                        {tok.expired && (
-                          <span className="px-2 py-0.5 rounded-full bg-chili-tint text-chili text-xs font-semibold">
-                            已过期
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-xs text-ink-muted mt-1 tabular-nums">
-                        创建于 {formatShortDate(tok.createdAt)} · 最近使用 {formatShortDate(tok.lastUsedAt)} ·{' '}
-                        {tok.expiresAt ? `${formatShortDate(tok.expiresAt)} 到期` : '永不过期'}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => void handleRevokeToken(tok.id, tok.name)}
-                      className="btn btn-sm btn-quiet text-chili hover:border-chili shrink-0"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                      吊销
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </SettingsSection>
-
-        {/* Friend invite link */}
-        <SettingsSection
-          id="invite"
-          title="好友点菜链接"
-          hint="发到群里，朋友打开就能给当前饭局点菜，这是唯一无需登录的场景。"
-        >
-          <div className="flex flex-col gap-3">
-            <code className="block font-mono text-sm text-ink bg-surface-subtle rounded-lg px-3.5 py-3 break-all">
-              {buildInviteUrl()}
-            </code>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={async () => {
-                  await deviceAdapter.copyText(buildInviteUrl())
-                  toast('点菜链接已复制', 'success')
-                }}
-                className="btn btn-primary"
-              >
-                <Copy className="w-4 h-4" aria-hidden="true" />
-                复制链接
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  await rotateInviteToken()
-                  toast('已换新链接，旧链接已失效', 'success')
-                }}
-                className="btn btn-quiet text-chili hover:text-chili-deep hover:border-chili"
-              >
-                <RefreshCw className="w-4 h-4" aria-hidden="true" />
-                换新链接
-              </button>
-            </div>
-            <p className="text-sm text-ink-muted m-0">换新链接后，之前发出去的链接马上失效。</p>
-            {inviteToken && (
-              <p className="text-sm text-ink-muted m-0">
-                当前邀请码 <code className="font-mono text-ink">{inviteToken}</code>
-              </p>
-            )}
-          </div>
-        </SettingsSection>
-
-        {/* Friend taboos */}
-        <SettingsSection id="taboos" title="好友忌口" hint="记下朋友不吃什么，安排菜单时心里有数。">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              void handleAddTaboo()
-            }}
-            className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)] sm:grid-cols-[8rem_minmax(0,1fr)_auto] gap-2"
-          >
-            <input
-              type="text"
-              value={tabooPerson}
-              onChange={e => setTabooPerson(e.target.value)}
-              placeholder="谁（可不填）"
-              aria-label="好友名字"
-              className="field"
-            />
-            <input
-              type="text"
-              value={tabooContent}
-              onChange={e => setTabooContent(e.target.value)}
-              placeholder="不吃什么，如：香菜"
-              aria-label="忌口内容"
-              className="field"
-            />
-            <button type="submit" className="btn btn-quiet col-span-2 sm:col-span-1">
-              <Plus className="w-4 h-4" aria-hidden="true" />
-              添加忌口
-            </button>
-          </form>
-
-          {groupedTaboos.length === 0 ? (
-            <p className="text-sm text-ink-muted mt-4 mb-0">还没有记录。朋友说过不吃的，写在上面。</p>
-          ) : (
-            <ul className="list-none m-0 mt-3 p-0 border-t border-line">
-              {groupedTaboos.flatMap(([person, rules]) =>
-                rules.map(r => (
-                  <li key={r} className="flex items-center gap-3 py-1 border-b border-line">
-                    <span
-                      className={`w-24 shrink-0 truncate text-[0.9375rem] font-bold ${
-                        person === '通用忌口' ? 'text-ink-muted' : 'text-ink'
-                      }`}
-                    >
-                      {person === '通用忌口' ? '所有人' : person}
-                    </span>
-                    <span className="flex-1 min-w-0 text-[0.9375rem] text-ink">
-                      {r.replace(/^[^：:]+[：:]/, '')}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => void removeFriendTaboo(r)}
-                      aria-label={`移除忌口 ${r}`}
-                      className="icon-btn shrink-0 text-ink-muted hover:!text-chili"
-                    >
-                      <X className="w-[18px] h-[18px]" aria-hidden="true" />
-                    </button>
-                  </li>
-                )),
               )}
-            </ul>
-          )}
-        </SettingsSection>
+            </CollapsibleRow>
 
-        {/* Shopping aisles & ingredient zone bindings */}
-        <SettingsSection id="aisles" title="买菜分区" hint="买菜清单按这些分区归类，逛超市时一区一区买完。">
-          <div className="flex flex-wrap gap-1.5">
-            {aisleCategories.map(cat => (
-              <RemovableToken
-                key={cat}
-                label={cat}
-                removeLabel={`删除分区 ${cat}`}
-                onRemove={aisleCategories.length > 1 ? () => void removeAisleCategory(cat) : undefined}
-              />
-            ))}
-          </div>
-
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (newAisle.trim()) {
-                void addAisleCategory(newAisle)
-                setNewAisle('')
-              }
-            }}
-            className="flex gap-2 mt-3"
-          >
-            <input
-              type="text"
-              value={newAisle}
-              onChange={e => setNewAisle(e.target.value)}
-              placeholder="新分区名，如：冻品区"
-              aria-label="新分区名"
-              className="field flex-1 min-w-0"
-            />
-            <button type="submit" className="btn btn-quiet shrink-0">
-              添加分区
-            </button>
-          </form>
-
-          <h3 className="text-sm font-bold text-ink mt-7 mb-1">指定食材所在分区</h3>
-          <p className="text-sm text-ink-muted mt-0 mb-2.5">自动归错了的食材，在这里改。</p>
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault()
-              if (!zoneIngName.trim()) return
-              await setIngredientZone(zoneIngName, zoneTarget)
-              setZoneIngName('')
-              toast('已指定食材分区', 'success')
-            }}
-            className="grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1fr)_10rem_auto] gap-2"
-          >
-            <input
-              type="text"
-              value={zoneIngName}
-              onChange={e => setZoneIngName(e.target.value)}
-              placeholder="食材名"
-              aria-label="食材名"
-              className="field"
-            />
-            <select
-              value={zoneTarget}
-              onChange={e => setZoneTarget(e.target.value)}
-              aria-label="选择目标分区"
-              className="field !w-auto sm:!w-full"
+            {/* API Access Tokens */}
+            <CollapsibleRow
+              title="访问令牌"
+              summary={apiTokens.length > 0 ? `${apiTokens.length} 个` : '无'}
             >
-              {aisleCategories.map(c => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-            <button type="submit" className="btn btn-quiet col-span-2 sm:col-span-1">
-              保存
-            </button>
-          </form>
-
-          {zoneEntries.length > 0 && (
-            <ul className="list-none m-0 mt-3 p-0 border-t border-line">
-              {zoneEntries.map(([ing, zone]) => (
-                <li key={ing} className="flex items-center gap-3 py-1 border-b border-line">
-                  <span className="flex-1 min-w-0 text-[0.9375rem] font-semibold text-ink truncate">{ing}</span>
-                  <span className="text-sm text-ink-muted shrink-0">归入 {zone}</span>
-                  <button
-                    type="button"
-                    onClick={() => void removeIngredientZone(ing)}
-                    aria-label={`解除 ${ing} 分区绑定`}
-                    className="icon-btn shrink-0 text-ink-muted hover:!text-chili"
+              <div className="flex flex-col gap-3">
+                {newlyIssuedToken && (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="rounded-xl bg-glaze-tint border-[1.5px] border-glaze/40 p-3.5 flex flex-col gap-2"
                   >
-                    <X className="w-[18px] h-[18px]" aria-hidden="true" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </SettingsSection>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-glaze">
+                        新令牌仅本次显示，请立即复制保存
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setNewlyIssuedToken('')}
+                        aria-label="关闭明文提示"
+                        className="text-xs text-ink-muted hover:text-ink cursor-pointer min-h-0"
+                      >
+                        已知晓
+                      </button>
+                    </div>
+                    <code className="block font-mono text-xs text-ink bg-surface rounded-lg px-3 py-2 break-all border border-line">
+                      {newlyIssuedToken}
+                    </code>
+                    <div>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await deviceAdapter.copyText(newlyIssuedToken)
+                          toast('访问令牌已复制', 'success')
+                        }}
+                        className="btn btn-sm btn-glaze"
+                      >
+                        <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                        复制令牌
+                      </button>
+                    </div>
+                  </div>
+                )}
 
-        {/* Pantry staples */}
-        <SettingsSection
-          id="pantry"
-          title={`常备调料（${pantryStaples.length}）`}
-          hint="家里一直备着的调料，买菜清单会和要买的东西分开列。"
-        >
-          {pantryStaples.length > 0 ? (
-            <div className="shelf">
-              {pantryStaples.map(s => (
-                <span key={s} className="shelf-item inline-flex items-center gap-0.5 !pr-0.5">
-                  <span>{s}</span>
-                  <button
-                    type="button"
-                    onClick={() => void removePantryStaple(s)}
-                    aria-label={`移除常备 ${s}`}
-                    className="relative inline-flex items-center justify-center w-6 h-6 min-h-0 rounded-full text-amber-shelf hover:text-chili hover:bg-chili-tint cursor-pointer after:absolute after:-inset-2.5 after:content-['']"
+                {apiTokens.length > 0 && (
+                  <ul className="list-none m-0 p-0 border-b border-line">
+                    {apiTokens.map(tok => (
+                      <li
+                        key={tok.id}
+                        className="flex flex-wrap items-center justify-between gap-2 py-2.5 border-t border-line first:border-t-0"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-sm font-bold text-ink">{tok.name}</span>
+                            <code className="font-mono text-xs text-ink-muted bg-surface-subtle px-2 py-0.5 rounded">
+                              {tok.tokenPrefix}
+                            </code>
+                            {tok.expired && (
+                              <span className="px-2 py-0.5 rounded-full bg-chili-tint text-chili text-xs font-semibold">
+                                已过期
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-xs text-ink-muted mt-1 tabular-nums flex flex-wrap gap-x-3 gap-y-0.5">
+                            <span>创建 {formatShortDate(tok.createdAt)}</span>
+                            <span>最近使用 {formatShortDate(tok.lastUsedAt)}</span>
+                            <span>{tok.expiresAt ? `${formatShortDate(tok.expiresAt)} 到期` : '永不过期'}</span>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void handleRevokeToken(tok.id, tok.name)}
+                          className="btn btn-sm btn-quiet text-chili hover:border-chili shrink-0"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          吊销
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
+                {showIssueTokenForm ? (
+                  <form
+                    method="post"
+                    action="/api/kitchen-sync"
+                    aria-label="签发新令牌"
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      void handleIssueToken()
+                    }}
+                    className="flex flex-col gap-3"
                   >
-                    <X className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                </span>
-              ))}
-            </div>
-          ) : (
-            <p className="text-sm text-ink-muted m-0">调料架是空的。添加几样，或恢复默认。</p>
-          )}
+                    <input
+                      id="token-name"
+                      name="tokenName"
+                      type="text"
+                      value={tokenName}
+                      onChange={e => setTokenName(e.target.value)}
+                      placeholder="令牌用途，如：厨房平板、备份脚本"
+                      aria-label="令牌用途名称"
+                      autoComplete="off"
+                      required
+                      className="field !text-base"
+                    />
 
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (newStaple.trim()) {
-                void addPantryStaple(newStaple)
-                setNewStaple('')
-              }
-            }}
-            className="flex gap-2 mt-4"
-          >
-            <input
-              type="text"
-              value={newStaple}
-              onChange={e => setNewStaple(e.target.value)}
-              placeholder="调料名，如：花椒"
-              aria-label="新常备调料"
-              className="field flex-1 min-w-0"
-            />
-            <button type="submit" className="btn btn-quiet shrink-0">
-              添加
-            </button>
-          </form>
-          <button
-            type="button"
-            onClick={() => void resetDefaultPantryStaples().then(() => toast('已恢复默认常备调料'))}
-            className="btn btn-sm -ml-3 mt-2 text-ink-muted hover:text-rim"
-          >
-            恢复默认调料
-          </button>
-        </SettingsSection>
+                    <div role="group" aria-label="有效期" className="flex flex-wrap items-center gap-1.5">
+                      {TOKEN_EXPIRY_CHOICES.map(choice => (
+                        <button
+                          key={choice.value}
+                          type="button"
+                          aria-pressed={tokenExpiryDays === choice.value}
+                          onClick={() => setTokenExpiryDays(choice.value)}
+                          className="chip"
+                        >
+                          {choice.label}
+                        </button>
+                      ))}
+                    </div>
 
-        {/* Backup & export */}
-        <SettingsSection id="backup" title="备份与导出" hint="JSON 备份可以在另一台设备上导入，Markdown 适合打印或分享。">
-          <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={handleExportJson} className="btn btn-quiet">
-              <Download className="w-4 h-4" aria-hidden="true" />
-              导出 JSON 备份
-            </button>
-            <button type="button" onClick={handleExportMarkdown} className="btn btn-quiet">
-              <Download className="w-4 h-4" aria-hidden="true" />
-              导出 Markdown 菜谱
-            </button>
-            <button type="button" onClick={() => setImportOpen(true)} className="btn btn-quiet">
-              <Upload className="w-4 h-4" aria-hidden="true" />
-              导入备份
-            </button>
+                    <div className="flex items-center gap-2">
+                      <button type="submit" disabled={issuingToken} className="btn btn-sm btn-primary">
+                        <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>{issuingToken ? '正在签发…' : '签发新令牌'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowIssueTokenForm(false)}
+                        className="btn btn-sm btn-quiet"
+                      >
+                        取消
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    {apiTokens.length === 0 && (
+                      <span className="text-sm text-ink-muted">尚未签发访问令牌</span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setShowIssueTokenForm(true)}
+                      className="btn btn-sm btn-quiet"
+                    >
+                      <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
+                      签发新令牌
+                    </button>
+                  </div>
+                )}
+              </div>
+            </CollapsibleRow>
           </div>
-        </SettingsSection>
+        </section>
 
-        {/* Install & In-App Client Updater */}
+        {/* Version & Client Updater */}
         <ClientUpdateSection />
 
-        <p className="text-xs text-ink-muted text-center mt-10 mb-0 tabular-nums">
+        <p className="text-xs text-ink-muted text-center mt-8 mb-0 tabular-nums">
           李娃厨房 v{APP_VERSION}
         </p>
       </div>
@@ -949,6 +1006,7 @@ function ClientUpdateSection() {
   const [browserTicketLoading, setBrowserTicketLoading] = useState(false)
   const [progress, setProgress] = useState<DownloadProgressEvent | null>(null)
   const [needsPermission, setNeedsPermission] = useState(false)
+  const [showDownloads, setShowDownloads] = useState(false)
 
   const checkUpdates = async (notifyIfLatest = false) => {
     if (!useAuthStore.getState().authenticated) return
@@ -989,6 +1047,7 @@ function ClientUpdateSection() {
   const fallbackGithubUrl = `https://github.com/${GITHUB_REPO}/releases/latest`
   const targetApkUrl = remote?.apkUrl || fallbackApkUrl
   const targetFileName = remote?.fileName || `liwa-kitchen-v${remote?.version || APP_VERSION}.apk`
+  const expanded = showDownloads || hasUpdate || downloading || needsPermission
 
   const handleAuthenticatedBrowserDownload = async () => {
     if (browserTicketLoading || downloading) return
@@ -1048,17 +1107,12 @@ function ClientUpdateSection() {
   }
 
   return (
-    <SettingsSection
-      id="install"
-      title={isNative ? '版本与客户端更新' : '客户端与安装'}
-      hint={
-        isNative
-          ? '支持在 App 内直接拉取云端最新安装包并校验安装，无需打开电脑或应用商店。'
-          : '在手机桌面上像原生应用一样打开，Android APK 支持后台计时通知与屏幕常亮。'
-      }
-    >
-      <div className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-line">
+    <section aria-labelledby="install-heading">
+      <h2 id="install-heading" className="text-xs font-bold text-ink-muted m-0 mb-2 px-1">
+        {isNative ? '版本与客户端更新' : '客户端与安装'}
+      </h2>
+      <div className="panel divide-y divide-line">
+        <div className="px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-col gap-0.5 tabular-nums">
             <span className="text-xs text-ink-muted">
               {isNative ? '当前已安装客户端' : '当前网页端版本'}
@@ -1070,7 +1124,7 @@ function ClientUpdateSection() {
               </span>
               {remote && (
                 <span
-                  className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                  className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
                     hasUpdate ? 'bg-glaze-tint text-glaze' : 'bg-surface-subtle text-ink-muted'
                   }`}
                 >
@@ -1090,181 +1144,215 @@ function ClientUpdateSection() {
           </button>
         </div>
 
-        {remote && (
-          <div
-            className={`rounded-xl border p-3.5 flex flex-col gap-1.5 ${
-              hasUpdate ? 'bg-glaze-tint/60 border-glaze/40' : 'bg-surface-subtle border-line'
-            }`}
+        <div>
+          <button
+            type="button"
+            aria-expanded={expanded}
+            onClick={() => setShowDownloads(v => !v)}
+            className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-surface-subtle/60 transition-colors"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2 text-sm tabular-nums">
-              <strong className="font-bold text-ink">
-                最新客户端 v{remote.version}
-                {remote.sizeBytes ? ` · ${formatBytes(remote.sizeBytes)}` : ''}
-              </strong>
-              {remote.publishedAt && (
-                <span className="text-xs text-ink-muted">
-                  发布于 {remote.publishedAt.slice(0, 10)}
-                </span>
+            <span className="text-sm font-semibold text-ink">
+              {isNative ? '安装包与下载方式' : '安装到手机'}
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-xs text-ink-muted tabular-nums shrink-0">
+              {remote && <span>v{remote.version}</span>}
+              <ChevronDown
+                className={`w-4 h-4 transition-transform ${expanded ? 'rotate-180' : ''}`}
+                aria-hidden="true"
+              />
+            </span>
+          </button>
+
+          {expanded && (
+            <div className="px-4 pb-4 pt-1 flex flex-col gap-3">
+              {remote && (
+                <div
+                  className={`rounded-lg border px-3 py-2.5 flex flex-col gap-1 ${
+                    hasUpdate ? 'bg-glaze-tint/60 border-glaze/40' : 'bg-surface-subtle border-line'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
+                    <strong className="font-bold text-ink">
+                      最新客户端 v{remote.version}
+                      {remote.sizeBytes ? ` (${formatBytes(remote.sizeBytes)})` : ''}
+                    </strong>
+                    {remote.publishedAt && (
+                      <span className="text-ink-muted">
+                        发布于 {remote.publishedAt.slice(0, 10)}
+                      </span>
+                    )}
+                  </div>
+                  {remote.notes && (
+                    <p className="text-xs text-ink-muted leading-relaxed m-0">{remote.notes}</p>
+                  )}
+                </div>
+              )}
+
+              {isNative ? (
+                <div className="flex flex-col gap-3">
+                  {downloading && progress && (
+                    <div className="flex flex-col gap-1.5">
+                      <div
+                        id="apk-download-label"
+                        role="status"
+                        aria-live="polite"
+                        className="flex items-center justify-between text-xs font-semibold text-rim tabular-nums"
+                      >
+                        <span>正在下载最新客户端…</span>
+                        <span>
+                          {progress.percent >= 0
+                            ? `${progress.percent}% (${formatBytes(progress.receivedBytes)}${
+                                progress.totalBytes > 0 ? ` / ${formatBytes(progress.totalBytes)}` : ''
+                              })`
+                            : formatBytes(progress.receivedBytes) || '连接中…'}
+                        </span>
+                      </div>
+                      <progress
+                        id="apk-download-progress"
+                        max={100}
+                        value={progress.percent >= 0 ? progress.percent : undefined}
+                        aria-labelledby="apk-download-label"
+                        className="enamel-progress w-full h-2.5"
+                      />
+                    </div>
+                  )}
+
+                  {needsPermission && (
+                    <div className="rounded-lg bg-amber-tint p-3 flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-ink">
+                        开启「允许安装此来源应用」后，点右侧继续安装。
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void handleResumeInstall()}
+                        className="btn btn-sm btn-primary shrink-0"
+                      >
+                        继续安装
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={downloading}
+                      onClick={() => void handleNativeDownload()}
+                      className={hasUpdate ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-quiet'}
+                    >
+                      <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>
+                        {downloading
+                          ? '正在下载…'
+                          : hasUpdate
+                            ? `直接下载并更新 v${remote?.version}`
+                            : `直接下载最新客户端${remote ? ` (v${remote.version})` : ''}`}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={downloading || browserTicketLoading}
+                      onClick={() => void handleAuthenticatedBrowserDownload()}
+                      className="btn btn-sm btn-quiet"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{browserTicketLoading ? '获取凭证…' : '浏览器下载'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void openExternalDownload(remote?.githubPageUrl || fallbackGithubUrl)
+                      }
+                      className="btn btn-sm btn-quiet"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>GitHub Release</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-3">
+                  <ul className="list-none m-0 p-0 flex flex-col gap-1.5 text-sm text-ink leading-relaxed">
+                    <li>
+                      <b className="font-semibold">iPhone：</b>用 Safari 打开，点「分享」，再点「添加到主屏幕」。
+                    </li>
+                    <li>
+                      <b className="font-semibold">Android：</b>下载安装下方最新 APK。
+                    </li>
+                  </ul>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={browserTicketLoading}
+                      onClick={() => void handleAuthenticatedBrowserDownload()}
+                      className="btn btn-sm btn-primary"
+                    >
+                      <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>
+                        {browserTicketLoading
+                          ? '正在验证…'
+                          : `下载 Android 客户端${remote ? ` (v${remote.version})` : ` (v${APP_VERSION})`}`}
+                      </span>
+                    </button>
+                    <a
+                      href={remote?.githubPageUrl || fallbackGithubUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-sm btn-quiet no-underline"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>GitHub Release</span>
+                    </a>
+                  </div>
+                </div>
               )}
             </div>
-            {remote.notes && (
-              <p className="text-xs text-ink-muted leading-relaxed m-0">{remote.notes}</p>
-            )}
-          </div>
-        )}
-
-        {isNative ? (
-          <div className="flex flex-col gap-3">
-            {downloading && progress && (
-              <div className="flex flex-col gap-1.5">
-                <div
-                  id="apk-download-label"
-                  role="status"
-                  aria-live="polite"
-                  className="flex items-center justify-between text-xs font-semibold text-rim tabular-nums"
-                >
-                  <span>正在下载最新客户端…</span>
-                  <span>
-                    {progress.percent >= 0
-                      ? `${progress.percent}% (${formatBytes(progress.receivedBytes)}${
-                          progress.totalBytes > 0 ? ` / ${formatBytes(progress.totalBytes)}` : ''
-                        })`
-                      : formatBytes(progress.receivedBytes) || '连接中…'}
-                  </span>
-                </div>
-                <progress
-                  id="apk-download-progress"
-                  max={100}
-                  value={progress.percent >= 0 ? progress.percent : undefined}
-                  aria-labelledby="apk-download-label"
-                  className="enamel-progress w-full h-2.5"
-                />
-              </div>
-            )}
-
-            {needsPermission && (
-              <div className="rounded-xl bg-amber-tint p-3 flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-medium text-ink">
-                  开启「允许安装此来源应用」后，点右侧按钮即可直接安装已下好的安装包。
-                </span>
-                <button
-                  type="button"
-                  onClick={() => void handleResumeInstall()}
-                  className="btn btn-sm btn-primary shrink-0"
-                >
-                  继续安装
-                </button>
-              </div>
-            )}
-
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={downloading}
-                onClick={() => void handleNativeDownload()}
-                className={hasUpdate ? 'btn btn-primary' : 'btn btn-quiet'}
-              >
-                <Download className="w-4 h-4" aria-hidden="true" />
-                <span>
-                  {downloading
-                    ? '正在下载安装包…'
-                    : hasUpdate
-                      ? `直接下载并更新 v${remote?.version}`
-                      : `直接下载最新客户端${remote ? ` (v${remote.version})` : ''}`}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                disabled={downloading || browserTicketLoading}
-                onClick={() => void handleAuthenticatedBrowserDownload()}
-                className="btn btn-quiet"
-              >
-                <ExternalLink className="w-4 h-4" aria-hidden="true" />
-                <span>{browserTicketLoading ? '获取凭证…' : '浏览器下载'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  void openExternalDownload(remote?.githubPageUrl || fallbackGithubUrl)
-                }
-                className="btn btn-quiet"
-              >
-                <ExternalLink className="w-4 h-4" aria-hidden="true" />
-                <span>GitHub Release</span>
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-3">
-            <ul className="list-none m-0 p-0 flex flex-col gap-2 text-[0.9375rem] text-ink leading-relaxed">
-              <li>
-                <b className="font-semibold">iPhone：</b>用 Safari 打开，点「分享」，再点「添加到主屏幕」。
-              </li>
-              <li>
-                <b className="font-semibold">Android：</b>直接下载安装下方最新 APK（仅限已登录账号下载；支持客户端内一键检查更新、后台倒计时响铃与做菜屏幕常亮）。
-              </li>
-            </ul>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={browserTicketLoading}
-                onClick={() => void handleAuthenticatedBrowserDownload()}
-                className="btn btn-primary"
-              >
-                <Download className="w-4 h-4" aria-hidden="true" />
-                <span>
-                  {browserTicketLoading
-                    ? '正在验证登录凭证…'
-                    : `下载 Android 客户端${remote ? ` (v${remote.version})` : ` (v${APP_VERSION})`}`}
-                </span>
-              </button>
-              <a
-                href={remote?.githubPageUrl || fallbackGithubUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn btn-quiet no-underline"
-              >
-                <ExternalLink className="w-4 h-4" aria-hidden="true" />
-                <span>GitHub Release 下载</span>
-              </a>
-            </div>
-          </div>
-        )}
+          )}
+        </div>
       </div>
-    </SettingsSection>
+    </section>
   )
 }
 
-function SettingsSection({
-  id,
+function CollapsibleRow({
   title,
-  hint,
-  first = false,
+  summary,
+  defaultOpen = false,
   children,
 }: {
-  id: string
   title: string
-  hint?: string
-  first?: boolean
+  summary?: string
+  defaultOpen?: boolean
   children: ReactNode
 }) {
+  const [open, setOpen] = useState(defaultOpen)
+  const panelId = useId()
+
   return (
-    <section
-      aria-labelledby={`${id}-heading`}
-      className={`grid grid-cols-1 md:grid-cols-[12rem_minmax(0,1fr)] gap-x-10 gap-y-3 py-7 ${
-        first ? '' : 'border-t border-line'
-      }`}
-    >
-      <div>
-        <h2 id={`${id}-heading`} className="text-base font-bold text-ink m-0 tabular-nums">
-          {title}
-        </h2>
-        {hint && <p className="text-sm text-ink-muted leading-relaxed mt-1 mb-0">{hint}</p>}
-      </div>
-      <div className="min-w-0">{children}</div>
-    </section>
+    <div>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => setOpen(v => !v)}
+        className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-surface-subtle/60 transition-colors"
+      >
+        <span className="text-[0.9375rem] font-bold text-ink">{title}</span>
+        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted tabular-nums shrink-0">
+          {summary && <span>{summary}</span>}
+          <ChevronDown
+            className={`w-4 h-4 transition-transform ${open ? 'rotate-180' : ''}`}
+            aria-hidden="true"
+          />
+        </span>
+      </button>
+      {open && (
+        <div id={panelId} className="px-4 pb-4 pt-1">
+          {children}
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -1279,7 +1367,7 @@ function RemovableToken({
 }) {
   return (
     <span
-      className={`inline-flex items-center gap-0.5 h-9 rounded-full bg-surface border-[1.5px] border-line text-sm font-medium text-ink ${
+      className={`inline-flex items-center gap-0.5 h-9 rounded-full bg-surface-subtle border border-line text-sm font-medium text-ink ${
         onRemove ? 'pl-3.5 pr-1' : 'px-3.5'
       }`}
     >
