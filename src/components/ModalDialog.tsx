@@ -7,6 +7,8 @@ interface ModalDialogProps {
   onClose: () => void
   children: ReactNode
   maxWidthClass?: string
+  /** Focus the first field in the body on open. Disable for browse-first sheets to avoid popping the mobile keyboard. */
+  autoFocusBody?: boolean
 }
 
 export default function ModalDialog({
@@ -15,6 +17,7 @@ export default function ModalDialog({
   onClose,
   children,
   maxWidthClass = 'max-w-lg',
+  autoFocusBody = true,
 }: ModalDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const titleId = useId()
@@ -24,6 +27,7 @@ export default function ModalDialog({
     if (!dialog) return
     if (open && !dialog.open) {
       dialog.showModal()
+      if (!autoFocusBody) return
       // showModal() focuses the first focusable (the close button). Move focus to the
       // first field, or else the first action in the body, so typing can start at once.
       const body = dialog.querySelector('[data-dialog-body]')
