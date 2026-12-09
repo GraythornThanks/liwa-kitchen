@@ -882,67 +882,65 @@ export default function ManagePage() {
 
   return (
     <AppShell>
-      <div className="max-w-2xl pb-10">
-        <header className="pt-1 mb-4">
-          <h1 className="font-display text-[2rem] leading-none text-rim m-0 lg:text-[2.25rem]">管理</h1>
+      <div className="max-w-2xl pb-2">
+        {/* Merged compact masthead + current account */}
+        <header className="flex items-center justify-between gap-2 pt-0.5 mb-3">
+          <h1 className="font-display text-[1.75rem] min-[360px]:text-[2rem] leading-none text-rim m-0 lg:text-[2.25rem]">
+            管理
+          </h1>
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="inline-flex items-center gap-1.5 text-sm font-bold text-rim min-w-0">
+              <span className="w-2 h-2 rounded-full bg-glaze shrink-0" aria-hidden="true" />
+              <span className="truncate max-w-28">{user?.username || 'admin'}</span>
+              {authType === 'api_token' && (
+                <span className="text-xs font-normal text-ink-muted shrink-0">令牌</span>
+              )}
+            </span>
+            <button
+              type="button"
+              onClick={() => void handleLogout()}
+              className="btn btn-sm btn-quiet !min-h-8 !px-2.5 text-chili hover:text-chili-deep hover:border-chili shrink-0"
+            >
+              <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+              退出
+            </button>
+          </div>
         </header>
 
-        {/* Current Account Strip */}
+        {/* Compact single-row Friend Invite Link */}
         <section
-          aria-label="当前账号"
-          className="panel border-t-[3px] border-t-rim px-4 py-3 mb-3 flex items-center justify-between gap-3"
+          aria-labelledby="invite-heading"
+          className="panel border-t-[3px] border-t-rim px-3 py-2 mb-3.5 flex items-center gap-1.5"
         >
-          <div className="min-w-0 flex items-center gap-2.5">
-            <span className="w-2 h-2 rounded-full bg-glaze shrink-0" aria-hidden="true" />
-            <span className="text-base font-bold text-rim truncate">{user?.username || 'admin'}</span>
-            {authType === 'api_token' && (
-              <span className="text-xs text-ink-muted shrink-0">令牌登录</span>
-            )}
-          </div>
+          <h2 id="invite-heading" className="text-xs font-bold text-ink shrink-0 m-0">
+            点菜链接
+          </h2>
+          <code className="flex-1 min-w-0 truncate font-mono text-xs text-ink-muted bg-surface-subtle rounded-md px-2 py-1.5">
+            {buildInviteUrl()}
+          </code>
           <button
             type="button"
-            onClick={() => void handleLogout()}
-            className="btn btn-sm btn-quiet text-chili hover:text-chili-deep hover:border-chili shrink-0"
+            onClick={async () => {
+              await rotateInviteToken()
+              toast('已换新链接，旧链接已失效', 'success')
+            }}
+            aria-label="换新点菜链接"
+            title="换新链接"
+            className="icon-btn !w-9 !h-9 !min-h-9 shrink-0 text-ink-muted hover:!text-chili"
           >
-            <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-            退出
+            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
-        </section>
-
-        {/* Friend Invite Link — high frequency, one-tap copy */}
-        <section aria-labelledby="invite-heading" className="panel px-4 py-3 mb-6">
-          <div className="flex items-center justify-between gap-2 mb-2">
-            <h2 id="invite-heading" className="text-[0.9375rem] font-bold text-ink m-0">
-              好友点菜链接
-            </h2>
-            <button
-              type="button"
-              onClick={async () => {
-                await rotateInviteToken()
-                toast('已换新链接，旧链接已失效', 'success')
-              }}
-              className="relative inline-flex items-center gap-1 text-xs font-semibold text-ink-muted hover:text-chili cursor-pointer min-h-0 after:absolute after:-inset-3 after:content-['']"
-            >
-              <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-              换新链接
-            </button>
-          </div>
-          <div className="flex items-center gap-2">
-            <code className="flex-1 min-w-0 truncate font-mono text-xs text-ink bg-surface-subtle rounded-lg px-3 py-2.5">
-              {buildInviteUrl()}
-            </code>
-            <button
-              type="button"
-              onClick={async () => {
-                await deviceAdapter.copyText(buildInviteUrl())
-                toast('点菜链接已复制', 'success')
-              }}
-              className="btn btn-sm btn-primary shrink-0"
-            >
-              <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-              复制
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={async () => {
+              await deviceAdapter.copyText(buildInviteUrl())
+              toast('点菜链接已复制', 'success')
+            }}
+            className="btn btn-sm btn-primary !min-h-9 !px-3 shrink-0"
+          >
+            <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+            复制
+          </button>
         </section>
 
         <SettingsGroup label="厨房设置">
@@ -980,9 +978,8 @@ export default function ManagePage() {
             summary={apiTokens.length > 0 ? `${apiTokens.length} 个` : '无'}
             onClick={() => openSheet('tokens')}
           />
+          <ClientUpdateRow />
         </SettingsGroup>
-
-        <ClientUpdateSection />
       </div>
 
       <ModalDialog
@@ -997,7 +994,7 @@ export default function ManagePage() {
   )
 }
 
-function ClientUpdateSection() {
+function ClientUpdateRow() {
   const isNative = Capacitor.isNativePlatform()
   const authenticated = useAuthStore(s => s.authenticated)
   const [installed, setInstalled] = useState<InstalledAppInfo>({
@@ -1112,25 +1109,23 @@ function ClientUpdateSection() {
 
   return (
     <>
-      <SettingsGroup label="关于">
-        <SettingsRow
-          title={isNative ? '客户端版本' : '版本与安装'}
-          summary={
-            <>
-              {downloading && progress && progress.percent >= 0 ? (
-                <span className="text-rim font-semibold">下载中 {progress.percent}%</span>
-              ) : hasUpdate && remote ? (
-                <span className="px-2 py-0.5 rounded-full bg-glaze-tint text-glaze font-semibold">
-                  有新版 v{remote.version}
-                </span>
-              ) : (
-                <span>v{installed.versionName}</span>
-              )}
-            </>
-          }
-          onClick={() => setOpen(true)}
-        />
-      </SettingsGroup>
+      <SettingsRow
+        title={isNative ? '客户端版本' : '版本与安装'}
+        summary={
+          <>
+            {downloading && progress && progress.percent >= 0 ? (
+              <span className="text-rim font-semibold">下载中 {progress.percent}%</span>
+            ) : hasUpdate && remote ? (
+              <span className="px-2 py-0.5 rounded-full bg-glaze-tint text-glaze font-semibold">
+                有新版 v{remote.version}
+              </span>
+            ) : (
+              <span>v{installed.versionName}</span>
+            )}
+          </>
+        }
+        onClick={() => setOpen(true)}
+      />
 
       <ModalDialog
         open={open}
@@ -1302,8 +1297,8 @@ function ClientUpdateSection() {
 function SettingsGroup({ label, children }: { label: string; children: ReactNode }) {
   const headingId = useId()
   return (
-    <section aria-labelledby={headingId} className="mb-5">
-      <h2 id={headingId} className="text-xs font-bold text-ink-muted m-0 mb-2 px-1">
+    <section aria-labelledby={headingId} className="mb-3.5 last:mb-0">
+      <h2 id={headingId} className="text-xs font-bold text-ink-muted m-0 mb-1 px-1">
         {label}
       </h2>
       <div className="panel overflow-hidden divide-y divide-line">{children}</div>
@@ -1325,9 +1320,9 @@ function SettingsRow({
       type="button"
       aria-haspopup="dialog"
       onClick={onClick}
-      className="w-full min-h-[3.25rem] px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-surface-subtle/60 active:bg-surface-subtle transition-colors"
+      className="w-full min-h-11 px-3.5 py-2 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-surface-subtle/60 active:bg-surface-subtle transition-colors"
     >
-      <span className="text-[0.9375rem] font-bold text-ink">{title}</span>
+      <span className="text-sm font-bold text-ink">{title}</span>
       <span className="inline-flex items-center gap-1 text-xs font-medium text-ink-muted tabular-nums shrink-0">
         {summary}
         <ChevronRight className="w-4 h-4 text-ink-muted/70" aria-hidden="true" />
