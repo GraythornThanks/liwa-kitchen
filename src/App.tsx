@@ -34,15 +34,18 @@ function RequireAuth() {
   const authenticated = useAuthStore(s => s.authenticated)
   const initAuth = useAuthStore(s => s.initAuth)
   const ensureInitialized = useKitchenStore(s => s.ensureInitialized)
+  const resetSessionState = useKitchenStore(s => s.resetSessionState)
 
   useEffect(() => {
     void (async () => {
       const ok = initialized ? authenticated : await initAuth()
       if (ok) {
         await ensureInitialized()
+      } else {
+        resetSessionState()
       }
     })()
-  }, [authenticated, ensureInitialized, initAuth, initialized])
+  }, [authenticated, ensureInitialized, initAuth, initialized, resetSessionState])
 
   if (!initialized) {
     return (
@@ -73,6 +76,37 @@ function AppBootstrap() {
     void initTimers()
     return unsub
   }, [initTimers])
+
+  // Sync cloud options & data whenever returning to Web tab or Android app foreground
+  useEffect(() => {
+    const syncIfStale = () => {
+      if (!useAuthStore.getState().authenticated) return
+      const { syncing, lastSyncedAt, refreshFromCloud } = useKitchenStore.getState()
+      if (syncing || Date.now() - lastSyncedAt < 5000) return
+      void refreshFromCloud()
+    }
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        syncIfStale()
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+
+    let appStateHandle: { remove: () => Promise<void> } | null = null
+    if (Capacitor.isNativePlatform()) {
+      void CapacitorApp.addListener('appStateChange', ({ isActive }) => {
+        if (isActive) syncIfStale()
+      }).then((h) => {
+        appStateHandle = h
+      })
+    }
+
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility)
+      void appStateHandle?.remove()
+    }
+  }, [])
 
   // Android hardware back button handling in Capacitor APK
   useEffect(() => {

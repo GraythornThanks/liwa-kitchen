@@ -70,18 +70,6 @@ export default defineConfig({
               expiration: { maxEntries: 120, maxAgeSeconds: 60 * 60 * 24 * 365 },
             },
           },
-          {
-            urlPattern: /^https:\/\/cookbook-d6gsehp09c929ba9c\.service\.tcloudbase\.com\/.*/i,
-            handler: 'NetworkFirst',
-            options: {
-              cacheName: 'kitchen-sync-api',
-              networkTimeoutSeconds: 5,
-              expiration: {
-                maxEntries: 20,
-                maxAgeSeconds: 60 * 60 * 24,
-              },
-            },
-          },
         ],
       },
     }),
@@ -93,5 +81,11 @@ export default defineConfig({
   },
   server: {
     port: 5174,
+    proxy: {
+      '/api': {
+        target: 'http://127.0.0.1:3001',
+        changeOrigin: true,
+      },
+    },
   },
 })

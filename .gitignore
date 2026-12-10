@@ -15,3 +15,10 @@ android/local.properties
 *.keystore
 *.jks
 .DS_Store
+server/.venv/
+server/.pytest_cache/
+**/__pycache__/
+*.pyc
+*.db
+*.db-wal
+*.db-shm

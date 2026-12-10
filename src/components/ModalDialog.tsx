@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type ReactNode, type SyntheticEvent } from 'react'
 import { X } from 'lucide-react'
 
 interface ModalDialogProps {
@@ -58,10 +58,10 @@ export default function ModalDialog({
     }
 
     const onDown = (e: PointerEvent) => {
-      pressedOutside = isOutside(e)
+      pressedOutside = e.target === dialog && isOutside(e)
     }
     const onUp = (e: PointerEvent) => {
-      if (pressedOutside && isOutside(e)) {
+      if (pressedOutside && e.target === dialog && isOutside(e)) {
         dialog.close()
       }
       pressedOutside = false
@@ -75,7 +75,9 @@ export default function ModalDialog({
     }
   }, [])
 
-  const handleClose = () => {
+  const handleClose = (e: SyntheticEvent<HTMLDialogElement>) => {
+    e.stopPropagation()
+    if (e.target !== dialogRef.current) return
     if (dialogRef.current) {
       dialogRef.current.returnValue = ''
     }

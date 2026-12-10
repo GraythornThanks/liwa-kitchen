@@ -7,8 +7,8 @@ RUN pnpm fetch --frozen-lockfile
 COPY package.json ./
 RUN pnpm install --frozen-lockfile --offline
 COPY . .
-ARG VITE_CLOUDBASE_HTTP_URL=/api/kitchen-sync
-ENV VITE_CLOUDBASE_HTTP_URL=$VITE_CLOUDBASE_HTTP_URL
+ARG VITE_API_BASE_URL=/api
+ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
 RUN pnpm build
 
 FROM nginx:1.27-alpine

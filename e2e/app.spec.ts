@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-const SYNC_URL_RE = /kitchen-sync/
+const API_URL_RE = /\/api\/(auth|space|recipes|events|invite)/
 
 function createMockCloudState() {
   return {
@@ -48,6 +48,8 @@ function createMockCloudState() {
       },
     ],
     activeEventId: 'evt-weekend',
+    fridgeItems: null as Array<Record<string, unknown>> | null,
+    shoppingItems: null as Array<Record<string, unknown>> | null,
     pantryStaples: null as string[] | null,
     quickMiscItems: null as string[] | null,
     quickFridgePicks: null as Record<string, string[]> | null,
@@ -72,11 +74,14 @@ async function attachCloudMock(page: Page, startAuthenticated = true) {
     }, validToken)
   }
 
-  await page.route(SYNC_URL_RE, async (route) => {
-    const body = route.request().postDataJSON() as Record<string, unknown>
-    const action = String(body.action || '')
+  await page.route(API_URL_RE, async (route) => {
+    const req = route.request()
+    const method = req.method()
+    const url = new URL(req.url())
+    const path = url.pathname.replace(/^.*\/api/, '')
+    const body = (req.postDataJSON() || {}) as Record<string, unknown>
 
-    if (action === 'login') {
+    if (method === 'POST' && path === '/auth/login') {
       if (body.username === 'admin' && body.password === '108155') {
         isAuthed = true
         await route.fulfill({
@@ -97,7 +102,7 @@ async function attachCloudMock(page: Page, startAuthenticated = true) {
       return
     }
 
-    if (action === 'bootstrap') {
+    if (method === 'GET' && path === '/auth/session') {
       if (!isAuthed) {
         await route.fulfill({
           json: { ok: true, authenticated: false, role: 'guest' },
@@ -116,7 +121,8 @@ async function attachCloudMock(page: Page, startAuthenticated = true) {
       })
       return
     }
-    if (action === 'pullAll') {
+
+    if (method === 'GET' && path === '/space/snapshot') {
       if (!isAuthed) {
         await route.fulfill({
           status: 401,
@@ -134,30 +140,39 @@ async function attachCloudMock(page: Page, startAuthenticated = true) {
       })
       return
     }
-    if (action === 'upsertRecipe') {
-      const r = body.recipe as (typeof state.recipes)[number]
+
+    if (method === 'PUT' && path.startsWith('/recipes/')) {
+      const r = body as (typeof state.recipes)[number]
       const idx = state.recipes.findIndex(item => item.id === r.id)
       if (idx >= 0) state.recipes[idx] = r
       else state.recipes.unshift(r)
       await route.fulfill({ json: { ok: true } })
       return
     }
-    if (action === 'pushEvents') {
+
+    if (method === 'PUT' && (path === '/events' || path === '/events/active')) {
       if (Array.isArray(body.events)) state.events = body.events as typeof state.events
       if (typeof body.activeEventId === 'string') state.activeEventId = body.activeEventId
       await route.fulfill({ json: { ok: true } })
       return
     }
-    if (action === 'pushSpaceMeta') {
+
+    if (method === 'PATCH' && path === '/space/meta') {
       if (Array.isArray(body.tags)) state.tags = body.tags as string[]
       if (Array.isArray(body.friendTaboos)) state.friendTaboos = body.friendTaboos as string[]
+      if (Array.isArray(body.fridgeItems)) state.fridgeItems = body.fridgeItems as Array<Record<string, unknown>>
+      if (Array.isArray(body.shoppingItems)) state.shoppingItems = body.shoppingItems as Array<Record<string, unknown>>
+      if (Array.isArray(body.pantryStaples)) state.pantryStaples = body.pantryStaples as string[]
+      if (Array.isArray(body.quickMiscItems)) state.quickMiscItems = body.quickMiscItems as string[]
+      if (body.quickFridgePicks) state.quickFridgePicks = body.quickFridgePicks as Record<string, string[]>
       if (Array.isArray(body.aisleCategories)) state.aisleCategories = body.aisleCategories as string[]
       if (body.ingredientZoneMap) state.ingredientZoneMap = body.ingredientZoneMap as Record<string, string>
       await route.fulfill({ json: { ok: true } })
       return
     }
-    if (action === 'enterEventInvite') {
-      if (body.inviteToken !== state.inviteToken) {
+
+    if (method === 'GET' && path === '/invite') {
+      if (url.searchParams.get('token') !== state.inviteToken) {
         await route.fulfill({ json: { ok: false, message: '该聚餐邀约链接已过期' } })
         return
       }
@@ -175,7 +190,8 @@ async function attachCloudMock(page: Page, startAuthenticated = true) {
       })
       return
     }
-    if (action === 'friendMutateOrder') {
+
+    if (method === 'POST' && path === '/invite/orders') {
       const evt = state.events[0]
       if (body.op === 'orderOrSecond' && typeof body.recipeId === 'string') {
         const idx = evt.orderedDishes.findIndex(d => d.recipeId === body.recipeId)
@@ -187,6 +203,16 @@ async function attachCloudMock(page: Page, startAuthenticated = true) {
         }
       }
       await route.fulfill({ json: { ok: true, event: evt } })
+      return
+    }
+
+    if (method === 'GET' && path === '/auth/users') {
+      await route.fulfill({ json: { ok: true, users: [{ id: 'usr-admin', username: 'admin', role: 'owner' }] } })
+      return
+    }
+
+    if (method === 'GET' && path === '/auth/tokens') {
+      await route.fulfill({ json: { ok: true, apiTokens: [] } })
       return
     }
 
@@ -250,10 +276,36 @@ test.describe('李娃厨房 React PWA 全链路与多视口验收', () => {
     await expect(page.getByText('五花肉')).toBeVisible()
     await expect(page.getByText('螺丝椒')).toBeVisible()
 
-    // 切到冰箱 Tab 验证快捷胶囊入库与配菜
+    // 清单 Tab：验证下拉按钮展开常买项、编辑添加并同步云端、且无「恢复默认」按钮
+    await expect(page.getByRole('button', { name: '+ 牛奶' })).toHaveCount(0)
+    await page.getByRole('button', { name: '展开常买选项' }).click()
+    await expect(page.getByRole('button', { name: '+ 牛奶' })).toBeVisible()
+    await page.getByRole('button', { name: '编辑' }).click()
+    await expect(page.getByRole('button', { name: /恢复默认/ })).toHaveCount(0)
+    await page.getByPlaceholder('新增常买的东西').fill('大葱')
+    await page.getByRole('region', { name: '常买的东西' }).getByRole('button', { name: '添加', exact: true }).click()
+    await expect(page.getByRole('button', { name: '+ 大葱' })).toBeVisible()
+    await page.keyboard.press('Escape')
+
+    // 切到冰箱 Tab 验证下拉按钮展开常用项、快捷入库且无「恢复默认」
     await page.getByRole('button', { name: /冰箱/ }).click()
+    await expect(page.getByRole('button', { name: '+ 鸡蛋' })).toHaveCount(0)
+    await page.getByRole('button', { name: '展开冷藏常用食材' }).click()
     await page.getByRole('button', { name: '+ 鸡蛋' }).click()
     await expect(page.getByText('✓ 鸡蛋')).toBeVisible()
+    await page.getByRole('button', { name: '编辑' }).click()
+    await expect(page.getByRole('button', { name: /恢复默认/ })).toHaveCount(0)
+    await page.keyboard.press('Escape')
+
+    // 模拟换设备：清空本地清单/冰箱缓存并刷新，验证两项均从云端恢复
+    await page.evaluate(() => {
+      localStorage.removeItem('liwa_shopping_v1')
+      localStorage.removeItem('liwa_fridge_v1')
+    })
+    await page.reload()
+    await expect(page.getByText('五花肉')).toBeVisible()
+    await page.getByRole('button', { name: /冰箱/ }).click()
+    await expect(page.getByText('鸡蛋', { exact: true })).toBeVisible()
 
     // 模拟好友打开微信群点菜网页链接
     await page.goto('/invite?eventId=evt-weekend&token=inv-e2e-test')

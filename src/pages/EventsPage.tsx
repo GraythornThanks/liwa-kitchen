@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   AlertTriangle,
@@ -71,6 +71,13 @@ export default function EventsPage() {
   const ongoingEvents = useMemo(() => events.filter(e => e.status !== 'done'), [events])
   const archivedEvents = useMemo(() => events.filter(e => e.status === 'done'), [events])
 
+  useEffect(() => {
+    const { initialized, syncing, lastSyncedAt } = useKitchenStore.getState()
+    if (initialized && !syncing && Date.now() - lastSyncedAt > 5000) {
+      void refreshFromCloud()
+    }
+  }, [refreshFromCloud])
+
   const handleCreate = async () => {
     if (!newTitle.trim()) {
       toast('给饭局起个名字', 'error')
@@ -119,10 +126,12 @@ export default function EventsPage() {
           >
             <RefreshCw className="w-5 h-5" aria-hidden="true" />
           </button>
-          <button type="button" onClick={() => setCreateOpen(true)} className="btn btn-primary ml-1.5">
-            <Plus className="w-4 h-4" aria-hidden="true" />
-            <span>新饭局</span>
-          </button>
+          {activeEvent && (
+            <button type="button" onClick={() => setCreateOpen(true)} className="btn btn-primary ml-1.5">
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              <span>新饭局</span>
+            </button>
+          )}
         </div>
       </header>
 
@@ -144,10 +153,16 @@ export default function EventsPage() {
       )}
 
       {!activeEvent ? (
-        <div className="py-16 text-center">
-          <CalendarHeart className="w-11 h-11 text-rim/30 mx-auto mb-3" aria-hidden="true" />
+        <div className="min-h-[calc(100dvh-16rem)] flex flex-col items-center justify-center pb-12 text-center">
+          <CalendarHeart className="w-11 h-11 text-rim/30 mb-3" aria-hidden="true" />
           <p className="font-display text-2xl text-ink m-0">还没有饭局</p>
-          <p className="text-sm text-ink-muted mt-2 mb-0">建一场周末小聚，把链接发到群里，大家一起点菜。</p>
+          <p className="text-sm text-ink-muted mt-2 mb-5 max-w-sm">
+            建一场周末小聚，把链接发到群里，大家一起点菜。
+          </p>
+          <button type="button" onClick={() => setCreateOpen(true)} className="btn btn-primary">
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            <span>新饭局</span>
+          </button>
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">

@@ -136,7 +136,7 @@ export default function LoginPage() {
 
           <form
             method="post"
-            action="/api/kitchen-sync"
+            action="/api/auth/login"
             aria-labelledby="login-heading"
             onSubmit={e => void handleSubmit(e)}
             className="flex flex-col gap-4"

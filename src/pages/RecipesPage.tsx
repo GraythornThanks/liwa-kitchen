@@ -215,8 +215,8 @@ export default function RecipesPage() {
       <section className="recipes-grid-container" aria-label="菜谱">
         {visibleRecipes.length === 0 ? (
           recipes.length > 0 && (
-            <div className="py-14 text-center">
-              <ChefHat className="w-10 h-10 text-ink-muted/40 mx-auto mb-3" aria-hidden="true" />
+            <div className="min-h-[calc(100dvh-22rem)] flex flex-col items-center justify-center pb-10 text-center">
+              <ChefHat className="w-10 h-10 text-ink-muted/40 mb-3" aria-hidden="true" />
               <p className="font-display text-xl text-ink m-0">
                 {statusFilter === 'draft' ? '草稿箱是空的' : '没有找到匹配的菜'}
               </p>

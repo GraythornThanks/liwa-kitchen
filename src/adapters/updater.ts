@@ -62,7 +62,11 @@ export function resolvePublicOrigin(): string {
     .replace(/\/+$/, '')
   if (configured) return configured
 
-  const apiUrl = ((import.meta.env.VITE_CLOUDBASE_HTTP_URL as string | undefined) || '').trim()
+  const apiUrl = (
+    (import.meta.env.VITE_API_BASE_URL as string | undefined)
+    || (import.meta.env.VITE_CLOUDBASE_HTTP_URL as string | undefined)
+    || ''
+  ).trim()
   if (/^https?:\/\//i.test(apiUrl)) {
     try {
       return new URL(apiUrl).origin

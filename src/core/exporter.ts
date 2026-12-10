@@ -1,5 +1,5 @@
 import { deriveIngredientsFromBowls, legacyIngredientsToBowls } from './parser'
-import type { Recipe } from '@/types/domain'
+import type { Recipe, StorageZone } from '@/types/domain'
 
 export interface CookbookBackupBundle {
   version: number
@@ -7,6 +7,8 @@ export interface CookbookBackupBundle {
   recipes: Recipe[]
   tags?: string[]
   pantryStaples?: string[]
+  quickMiscItems?: string[]
+  quickFridgePicks?: Record<StorageZone, string[]>
   friendTaboos?: string[]
 }
 
@@ -69,6 +71,8 @@ export function buildFullBackupJson(input: {
   recipes: Recipe[]
   tags: string[]
   pantryStaples: string[]
+  quickMiscItems?: string[]
+  quickFridgePicks?: Record<StorageZone, string[]>
   friendTaboos: string[]
 }): string {
   const bundle: CookbookBackupBundle = {
@@ -77,6 +81,8 @@ export function buildFullBackupJson(input: {
     recipes: input.recipes,
     tags: input.tags,
     pantryStaples: input.pantryStaples,
+    ...(input.quickMiscItems ? { quickMiscItems: input.quickMiscItems } : {}),
+    ...(input.quickFridgePicks ? { quickFridgePicks: input.quickFridgePicks } : {}),
     friendTaboos: input.friendTaboos,
   }
   return JSON.stringify(bundle, null, 2)
@@ -88,6 +94,8 @@ export function parseBackupPayload(rawText: string): {
   recipes: Recipe[]
   tags?: string[]
   pantryStaples?: string[]
+  quickMiscItems?: string[]
+  quickFridgePicks?: Record<StorageZone, string[]>
   friendTaboos?: string[]
 } {
   const trimmed = rawText.trim()
@@ -182,6 +190,15 @@ export function parseBackupPayload(rawText: string): {
     pantryStaples: Array.isArray(bundleObj?.pantryStaples)
       ? bundleObj!.pantryStaples.map(s => String(s).trim()).filter(Boolean)
       : undefined,
+    quickMiscItems: Array.isArray(bundleObj?.quickMiscItems)
+      ? bundleObj!.quickMiscItems.map(s => String(s).trim()).filter(Boolean)
+      : undefined,
+    quickFridgePicks:
+      bundleObj?.quickFridgePicks
+      && typeof bundleObj.quickFridgePicks === 'object'
+      && !Array.isArray(bundleObj.quickFridgePicks)
+        ? bundleObj.quickFridgePicks
+        : undefined,
     friendTaboos: Array.isArray(bundleObj?.friendTaboos)
       ? bundleObj!.friendTaboos.map(t => String(t).trim()).filter(Boolean)
       : undefined,

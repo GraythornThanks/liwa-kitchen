@@ -66,6 +66,30 @@ describe('liwa-kitchen core domain engine', () => {
     expect(useRecipeStore.getState().selectedFilterTags).toEqual(['🐷 猪肉'])
   })
 
+  it('renames a managed tag in place and updates recipes and active filters', async () => {
+    useRecipeStore.setState({
+      managedTags: ['🐷 猪肉', '🐮 牛肉', '🥬 素菜'],
+      selectedFilterTags: ['🐷 猪肉'],
+      recipes: [
+        {
+          ...DEMO_RECIPES[0],
+          id: 'r-tag-test',
+          tags: ['🐷 猪肉', '🥬 素菜'],
+        },
+      ],
+    })
+
+    const ok = await useRecipeStore.getState().renameManagedTag('🐷 猪肉', '🥓 五花肉')
+    expect(ok).toBe(true)
+    const next = useRecipeStore.getState()
+    expect(next.managedTags).toEqual(['🥓 五花肉', '🐮 牛肉', '🥬 素菜'])
+    expect(next.selectedFilterTags).toEqual(['🥓 五花肉'])
+    expect(next.recipes[0].tags).toEqual(['🥓 五花肉', '🥬 素菜'])
+
+    // Reject duplicate target name
+    expect(await useRecipeStore.getState().renameManagedTag('🐮 牛肉', '🥓 五花肉')).toBe(false)
+  })
+
   it('filters recipes by multi-selected ingredient emoji tags intersection', () => {
     const fishAndTofuHits = DEMO_RECIPES.filter(r =>
       matchesSelectedTags(r.tags, ['🐟 鱼', '🧈 豆腐']),

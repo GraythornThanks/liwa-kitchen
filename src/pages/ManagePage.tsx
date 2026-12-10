@@ -106,12 +106,13 @@ export default function ManagePage() {
   const mergeImportedData = useRecipeStore(s => s.mergeImportedData)
 
   const pantryStaples = useKitchenStore(s => s.pantryStaples)
+  const quickMiscItems = useKitchenStore(s => s.quickMiscItems)
+  const quickFridgePicks = useKitchenStore(s => s.quickFridgePicks)
   const aisleCategories = useKitchenStore(s => s.aisleCategories)
   const ingredientZoneMap = useKitchenStore(s => s.ingredientZoneMap)
   const buildInviteUrl = useKitchenStore(s => s.buildInviteUrl)
   const addPantryStaple = useKitchenStore(s => s.addPantryStaple)
   const removePantryStaple = useKitchenStore(s => s.removePantryStaple)
-  const resetDefaultPantryStaples = useKitchenStore(s => s.resetDefaultPantryStaples)
   const addAisleCategory = useKitchenStore(s => s.addAisleCategory)
   const removeAisleCategory = useKitchenStore(s => s.removeAisleCategory)
   const setIngredientZone = useKitchenStore(s => s.setIngredientZone)
@@ -258,6 +259,8 @@ export default function ManagePage() {
       recipes,
       tags: managedTags,
       pantryStaples,
+      quickMiscItems,
+      quickFridgePicks,
       friendTaboos,
     })
     const day = new Date().toISOString().slice(0, 10)
@@ -519,14 +522,6 @@ export default function ManagePage() {
             ) : (
               <p className="text-sm text-ink-muted m-0">调料架是空的</p>
             )}
-
-            <button
-              type="button"
-              onClick={() => void resetDefaultPantryStaples().then(() => toast('已恢复默认常备调料'))}
-              className="btn btn-sm -ml-3 mt-2 text-ink-muted hover:text-rim"
-            >
-              恢复默认调料
-            </button>
           </>
         )
 
@@ -564,7 +559,7 @@ export default function ManagePage() {
         return (
           <form
             method="post"
-            action="/api/kitchen-sync"
+            action="/api/auth/password"
             aria-label="修改当前账号密码"
             onSubmit={async (e) => {
               e.preventDefault()
@@ -671,7 +666,7 @@ export default function ManagePage() {
             {showCreateUserForm ? (
               <form
                 method="post"
-                action="/api/kitchen-sync"
+                action="/api/auth/users"
                 aria-label="创建新账号"
                 onSubmit={(e) => {
                   e.preventDefault()
@@ -813,7 +808,7 @@ export default function ManagePage() {
             {showIssueTokenForm ? (
               <form
                 method="post"
-                action="/api/kitchen-sync"
+                action="/api/auth/tokens"
                 aria-label="签发新令牌"
                 onSubmit={(e) => {
                   e.preventDefault()

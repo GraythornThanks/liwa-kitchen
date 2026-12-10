@@ -29,7 +29,11 @@ export default function MealDatePicker({ value, onChange }: MealDatePickerProps)
   const [viewYear, setViewYear] = useState(initialDate.getFullYear())
   const [viewMonth, setViewMonth] = useState(initialDate.getMonth())
 
-  const todayIso = toIso(new Date())
+  const today = new Date()
+  const todayIso = toIso(today)
+  const isAtMinMonth =
+    viewYear < today.getFullYear()
+    || (viewYear === today.getFullYear() && viewMonth <= today.getMonth())
 
   const presets = useMemo(() => {
     const now = new Date()
@@ -59,12 +63,14 @@ export default function MealDatePicker({ value, onChange }: MealDatePickerProps)
   }, [viewYear, viewMonth])
 
   const shiftMonth = (delta: number) => {
+    if (delta < 0 && isAtMinMonth) return
     const d = new Date(viewYear, viewMonth + delta, 1)
     setViewYear(d.getFullYear())
     setViewMonth(d.getMonth())
   }
 
   const pick = (iso: string) => {
+    if (iso < todayIso) return
     onChange(iso)
     setOpen(false)
   }
@@ -104,9 +110,10 @@ export default function MealDatePicker({ value, onChange }: MealDatePickerProps)
           <div className="flex items-center justify-between pt-1">
             <button
               type="button"
+              disabled={isAtMinMonth}
               onClick={() => shiftMonth(-1)}
               aria-label="上个月"
-              className="icon-btn"
+              className="icon-btn disabled:opacity-30 disabled:cursor-not-allowed"
             >
               <ChevronLeft className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -132,28 +139,31 @@ export default function MealDatePicker({ value, onChange }: MealDatePickerProps)
           </div>
 
           <div className="grid grid-cols-7 gap-1">
-            {cells.map((cell, idx) =>
-              cell.iso ? (
+            {cells.map((cell, idx) => {
+              if (!cell.iso) return <div key={`pad-${idx}`} />
+              const isPast = cell.iso < todayIso
+              return (
                 <button
                   key={cell.iso}
                   type="button"
+                  disabled={isPast}
                   onClick={() => pick(cell.iso!)}
                   aria-pressed={value === cell.iso}
                   aria-current={cell.iso === todayIso ? 'date' : undefined}
-                  className={`h-10 rounded-full text-sm tabular-nums font-medium flex items-center justify-center cursor-pointer transition-colors ${
-                    value === cell.iso
-                      ? 'bg-rim text-white font-bold'
-                      : cell.iso === todayIso
-                        ? 'text-rim font-bold ring-[1.5px] ring-inset ring-rim/40'
-                        : 'text-ink hover:bg-surface-subtle'
+                  className={`h-10 rounded-full text-sm tabular-nums font-medium flex items-center justify-center transition-colors ${
+                    isPast
+                      ? 'text-ink-muted/35 bg-surface-subtle/60 cursor-not-allowed'
+                      : value === cell.iso
+                        ? 'bg-rim text-white font-bold cursor-pointer'
+                        : cell.iso === todayIso
+                          ? 'text-rim font-bold ring-[1.5px] ring-inset ring-rim/40 cursor-pointer hover:bg-surface-subtle'
+                          : 'text-ink cursor-pointer hover:bg-surface-subtle'
                   }`}
                 >
                   {cell.day}
                 </button>
-              ) : (
-                <div key={`pad-${idx}`} />
-              ),
-            )}
+              )
+            })}
           </div>
         </div>
       </ModalDialog>

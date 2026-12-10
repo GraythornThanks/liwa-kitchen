@@ -81,13 +81,13 @@ export default function InvitePage() {
   }
 
   const handleTapOrder = async (recipeId: string) => {
-    if (!event) return
+    if (event && event.status !== 'open') return
     if (!nickname.trim()) {
       setNicknameModalOpen(true)
       return
     }
     const res = await repository.friendMutateOrder({
-      eventId: event.id,
+      eventId: event?.id || '',
       inviteToken: token,
       op: 'orderOrSecond',
       recipeId,
@@ -102,13 +102,13 @@ export default function InvitePage() {
   }
 
   const handleSubmitTaboo = async () => {
-    if (!event || !tabooInput.trim()) return
+    if (!tabooInput.trim()) return
     const who = nickname.trim() || '好友'
     const rule = tabooInput.includes('：') || tabooInput.includes(':')
       ? tabooInput.trim()
       : `${who}：${tabooInput.trim()}`
     const res = await repository.friendMutateOrder({
-      eventId: event.id,
+      eventId: event?.id || '',
       inviteToken: token,
       op: 'addTaboo',
       tabooRule: rule,
@@ -124,7 +124,7 @@ export default function InvitePage() {
     toast('主理人已经收到你的忌口', 'success')
   }
 
-  const isOpen = event?.status === 'open'
+  const isOpen = !event || event.status === 'open'
 
   return (
     <AppShell hideNav>
@@ -155,12 +155,18 @@ export default function InvitePage() {
                 </button>
               </div>
               <h1 className="font-display text-[2.25rem] leading-tight m-0 mt-2">
-                {event?.title || '饭局点菜'}
+                {event?.title || '好友点菜'}
               </h1>
               <p className="text-sm text-white/80 mt-1 mb-0 tabular-nums">
-                {formatMealDate(event?.mealDate || '')} {event?.mealSlot}
-                <span className="mx-2 opacity-50">/</span>
-                {isOpen ? '正在点菜' : '主理人已截单，菜单不能再改'}
+                {event ? (
+                  <>
+                    {formatMealDate(event.mealDate)} {event.mealSlot}
+                    <span className="mx-2 opacity-50">/</span>
+                    {isOpen ? '正在点菜' : '主理人已截单，菜单不能再改'}
+                  </>
+                ) : (
+                  '选好直接点，将自动发起一场新饭局'
+                )}
               </p>
 
               {event && event.orderedDishes.length > 0 && (
@@ -402,7 +408,7 @@ export default function InvitePage() {
                 ))}
               </div>
             )}
-            {event?.status === 'open' && (
+            {isOpen && (
               <button
                 type="button"
                 onClick={() => {

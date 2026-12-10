@@ -11,3 +11,10 @@ playwright-report
 .env.*
 .secrets
 *.zip
+server/.venv
+server/.pytest_cache
+**/__pycache__
+*.pyc
+*.db
+*.db-wal
+*.db-shm

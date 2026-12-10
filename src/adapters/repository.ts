@@ -18,7 +18,17 @@ import type {
   UserRole,
 } from '@/types/domain'
 
-const DEFAULT_CLOUDBASE_URL = '/api/kitchen-sync'
+function resolveApiBaseUrl(): string {
+  const explicit = ((import.meta.env.VITE_API_BASE_URL as string | undefined) || '').trim()
+  if (explicit) return explicit.replace(/\/+$/, '')
+
+  const legacy = ((import.meta.env.VITE_CLOUDBASE_HTTP_URL as string | undefined) || '').trim()
+  if (legacy && /\/api\/kitchen-sync\/?$/i.test(legacy)) {
+    return legacy.replace(/\/kitchen-sync\/?$/i, '')
+  }
+
+  return '/api'
+}
 
 export const STORAGE_KEYS = {
   RECIPES: 'liwa_recipes_v1',
@@ -139,18 +149,23 @@ export interface SessionResolution {
   authType: 'session' | 'api_token' | null
 }
 
-const PUBLIC_ACTIONS = new Set(['login', 'enterEventInvite', 'friendMutateOrder', 'bootstrap'])
+type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+
+interface RequestOptions {
+  isPublic?: boolean
+  suppressErrorToast?: boolean
+  queued?: boolean
+}
 
 class CloudKitchenRepository {
-  private cloudHttpUrl =
-    (import.meta.env.VITE_CLOUDBASE_HTTP_URL as string | undefined) || DEFAULT_CLOUDBASE_URL
+  private apiBaseUrl = resolveApiBaseUrl()
   private inflightSessionPromise: Promise<SessionResolution> | null = null
   private cloudWriteQueue: Promise<unknown> = Promise.resolve()
   private errorListeners = new Set<CloudSyncStatusListener>()
   private unauthorizedListeners = new Set<UnauthorizedListener>()
 
   get isCloudConnected(): boolean {
-    return Boolean(this.cloudHttpUrl)
+    return Boolean(this.apiBaseUrl)
   }
 
   onError(listener: CloudSyncStatusListener): () => void {
@@ -250,6 +265,16 @@ class CloudKitchenRepository {
     if (Array.isArray(cloud.friendTaboos)) {
       writeLocal(STORAGE_KEYS.TABOOS, cloud.friendTaboos)
     }
+    if (Array.isArray(cloud.fridgeItems)) {
+      const normalizedFridge = (cloud.fridgeItems as FridgeItem[]).map(item => ({
+        ...item,
+        zone: item.zone || inferDefaultStorageZone(item.standardName, item.category),
+      }))
+      writeLocal(STORAGE_KEYS.FRIDGE, normalizedFridge)
+    }
+    if (Array.isArray(cloud.shoppingItems)) {
+      writeLocal(STORAGE_KEYS.SHOPPING, cloud.shoppingItems)
+    }
     if (Array.isArray(cloud.events)) {
       writeLocal(STORAGE_KEYS.EVENTS, cloud.events)
     }
@@ -262,21 +287,15 @@ class CloudKitchenRepository {
     }
   }
 
-  private async callKitchenSync(
-    data: Record<string, unknown>,
+  private async requestJson(
+    method: HttpMethod,
+    path: string,
+    body?: unknown,
+    options: RequestOptions = {},
   ): Promise<Record<string, unknown> | null> {
-    if (!this.cloudHttpUrl) return null
-    const action = typeof data.action === 'string' ? data.action : ''
-    const isMutating =
-      action === 'upsertRecipe'
-      || action === 'deleteRecipe'
-      || action === 'pushRecipes'
-      || action === 'pushSpaceMeta'
-      || action === 'pushEvents'
-      || action === 'friendMutateOrder'
-
-    const exec = () => this.executeSyncRequest(data)
-    if (isMutating) {
+    if (!this.apiBaseUrl) return null
+    const exec = () => this.executeHttpRequest(method, path, body, options)
+    if (options.queued) {
       const queued = this.cloudWriteQueue.then(exec, exec)
       this.cloudWriteQueue = queued.catch(() => null)
       return queued
@@ -284,28 +303,34 @@ class CloudKitchenRepository {
     return exec()
   }
 
-  private async executeSyncRequest(
-    data: Record<string, unknown>,
+  private async executeHttpRequest(
+    method: HttpMethod,
+    path: string,
+    body: unknown,
+    options: RequestOptions,
   ): Promise<Record<string, unknown> | null> {
     if (typeof fetch === 'undefined') return null
     const clientUid = this.getClientUid()
     const authToken = this.getAuthToken()
-    const action = typeof data.action === 'string' ? data.action : ''
-    const payload = { ...data, clientUid }
+    const normalizedPath = path.startsWith('/') ? path : `/${path}`
+    const url = `${this.apiBaseUrl}${normalizedPath}`
 
     const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
       'x-client-uid': clientUid,
+    }
+    if (body !== undefined) {
+      headers['Content-Type'] = 'application/json'
     }
     if (authToken) {
       headers.Authorization = `Bearer ${authToken}`
     }
 
     try {
-      const res = await fetch(this.cloudHttpUrl, {
-        method: 'POST',
+      const res = await fetch(url, {
+        method,
         headers,
-        body: JSON.stringify(payload),
+        cache: 'no-store',
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
       })
 
       let parsed: Record<string, unknown> | null = null
@@ -317,7 +342,7 @@ class CloudKitchenRepository {
 
       if (
         (res.status === 401 || parsed?.code === 'UNAUTHORIZED')
-        && !PUBLIC_ACTIONS.has(action)
+        && !options.isPublic
       ) {
         this.clearAuthSession()
         this.emitUnauthorized()
@@ -328,7 +353,7 @@ class CloudKitchenRepository {
         return null
       }
 
-      if (parsed?.ok === false && typeof parsed.message === 'string' && action !== 'login') {
+      if (parsed?.ok === false && typeof parsed.message === 'string' && !options.suppressErrorToast) {
         this.emitError(parsed.message)
       }
       return parsed
@@ -349,9 +374,8 @@ class CloudKitchenRepository {
     }
 
     const req = (async (): Promise<SessionResolution> => {
-      const res = await this.callKitchenSync({ action: 'bootstrap' })
+      const res = await this.requestJson('GET', '/auth/session', undefined, { isPublic: true })
       if (!res) {
-        // Network temporarily unreachable: allow offline access ONLY if user was already logged in
         const cachedUser = this.getCachedUser()
         if (cachedUser) {
           return {
@@ -412,14 +436,18 @@ class CloudKitchenRepository {
     if (!cleanUser || !password) {
       return { ok: false, message: '请输入账号和密码' }
     }
-    const res = await this.callKitchenSync({
-      action: 'login',
-      username: cleanUser,
-      password,
-      deviceLabel:
-        deviceLabel
-        || (typeof navigator !== 'undefined' ? navigator.userAgent.slice(0, 40) : 'Web'),
-    })
+    const res = await this.requestJson(
+      'POST',
+      '/auth/login',
+      {
+        username: cleanUser,
+        password,
+        deviceLabel:
+          deviceLabel
+          || (typeof navigator !== 'undefined' ? navigator.userAgent.slice(0, 40) : 'Web'),
+      },
+      { isPublic: true, suppressErrorToast: true },
+    )
     if (!res) {
       return { ok: false, message: '网络异常，暂无法连接服务器验证账号' }
     }
@@ -450,10 +478,12 @@ class CloudKitchenRepository {
     if (!cleanToken) {
       return { ok: false, message: '请输入访问令牌' }
     }
-    const res = await this.callKitchenSync({
-      action: 'login',
-      accessToken: cleanToken,
-    })
+    const res = await this.requestJson(
+      'POST',
+      '/auth/login',
+      { accessToken: cleanToken },
+      { isPublic: true, suppressErrorToast: true },
+    )
     if (!res) {
       return { ok: false, message: '网络异常，暂无法连接服务器验证令牌' }
     }
@@ -475,7 +505,7 @@ class CloudKitchenRepository {
 
   async logout(): Promise<void> {
     if (this.getAuthToken()) {
-      await this.callKitchenSync({ action: 'logout' })
+      await this.requestJson('POST', '/auth/logout', undefined, { isPublic: true })
     }
     this.clearAuthSession()
   }
@@ -486,8 +516,7 @@ class CloudKitchenRepository {
   ): Promise<{ ok: boolean; message?: string }> {
     if (!currentPassword) return { ok: false, message: '请输入当前密码' }
     if (newPassword.trim().length < 4) return { ok: false, message: '新密码至少需要 4 位字符' }
-    const res = await this.callKitchenSync({
-      action: 'changePassword',
+    const res = await this.requestJson('PUT', '/auth/password', {
       currentPassword,
       newPassword: newPassword.trim(),
     })
@@ -497,7 +526,7 @@ class CloudKitchenRepository {
   }
 
   async listApiTokens(): Promise<ApiTokenRecord[]> {
-    const res = await this.callKitchenSync({ action: 'listApiTokens' })
+    const res = await this.requestJson('GET', '/auth/tokens')
     if (res?.ok && Array.isArray(res.apiTokens)) {
       return res.apiTokens as ApiTokenRecord[]
     }
@@ -515,8 +544,7 @@ class CloudKitchenRepository {
   }> {
     const clean = name.trim()
     if (!clean) return { ok: false, message: '请填写令牌用途名称' }
-    const res = await this.callKitchenSync({
-      action: 'createApiToken',
+    const res = await this.requestJson('POST', '/auth/tokens', {
       name: clean,
       expiresInDays,
     })
@@ -534,10 +562,7 @@ class CloudKitchenRepository {
   async revokeApiToken(
     tokenId: string,
   ): Promise<{ ok: boolean; message?: string; apiTokens?: ApiTokenRecord[] }> {
-    const res = await this.callKitchenSync({
-      action: 'revokeApiToken',
-      tokenId,
-    })
+    const res = await this.requestJson('DELETE', `/auth/tokens/${encodeURIComponent(tokenId)}`)
     if (!res) return { ok: false, message: '服务器暂不可达，请稍后再试' }
     if (!res.ok) return { ok: false, message: String(res.message || '吊销令牌失败') }
     return {
@@ -547,7 +572,7 @@ class CloudKitchenRepository {
   }
 
   async listUsers(): Promise<AccountUser[]> {
-    const res = await this.callKitchenSync({ action: 'listUsers' })
+    const res = await this.requestJson('GET', '/auth/users')
     if (res?.ok && Array.isArray(res.users)) {
       return res.users as AccountUser[]
     }
@@ -558,8 +583,7 @@ class CloudKitchenRepository {
     username: string,
     password: string,
   ): Promise<{ ok: boolean; message?: string; users?: AccountUser[] }> {
-    const res = await this.callKitchenSync({
-      action: 'createUser',
+    const res = await this.requestJson('POST', '/auth/users', {
       username: username.trim(),
       password: password.trim(),
     })
@@ -574,10 +598,7 @@ class CloudKitchenRepository {
   async deleteUser(
     userId: string,
   ): Promise<{ ok: boolean; message?: string; users?: AccountUser[] }> {
-    const res = await this.callKitchenSync({
-      action: 'deleteUser',
-      userId,
-    })
+    const res = await this.requestJson('DELETE', `/auth/users/${encodeURIComponent(userId)}`)
     if (!res) return { ok: false, message: '服务器暂不可达，请稍后再试' }
     if (!res.ok) return { ok: false, message: String(res.message || '删除账号失败') }
     return {
@@ -594,7 +615,7 @@ class CloudKitchenRepository {
     if (!this.hasCachedSession()) {
       return { ok: false, message: '请先登录账号后再下载客户端安装包' }
     }
-    const res = await this.callKitchenSync({ action: 'issueDownloadTicket' })
+    const res = await this.requestJson('POST', '/auth/download-ticket')
     if (!res) {
       return { ok: false, message: '服务器暂不可达，请稍后再试' }
     }
@@ -605,7 +626,7 @@ class CloudKitchenRepository {
   }
 
   async rotateInviteToken(): Promise<string> {
-    const res = await this.callKitchenSync({ action: 'rotateInviteToken' })
+    const res = await this.requestJson('POST', '/space/invite-token/rotate')
     if (res?.ok && typeof res.inviteToken === 'string' && res.inviteToken) {
       writeLocal(STORAGE_KEYS.INVITE_TOKEN, res.inviteToken)
       return res.inviteToken
@@ -629,6 +650,8 @@ class CloudKitchenRepository {
     events: MealEvent[]
     activeEventId: string
     friendTaboos: string[]
+    fridgeItems: FridgeItem[]
+    shoppingItems: ShoppingItem[]
     pantryStaples: string[]
     quickMiscItems: string[]
     quickFridgePicks: Record<StorageZone, string[]>
@@ -637,9 +660,26 @@ class CloudKitchenRepository {
     apiTokens?: ApiTokenRecord[]
     users?: AccountUser[]
   }> {
-    const cloud = await this.callKitchenSync({ action: 'pullAll' })
+    // Wait for any in-flight local writes to land on the server before pulling
+    await this.cloudWriteQueue
+    const cloud = await this.requestJson('GET', '/space/snapshot')
     if (cloud?.ok && cloud.role !== 'guest') {
       this.hydrateSnapshotFromPayload(cloud)
+
+      // One-time seamless migration: if cloud has never stored fridge/shopping yet,
+      // seed existing local items upward instead of discarding them.
+      const migratePayload: Record<string, unknown> = {}
+      if (!Array.isArray(cloud.fridgeItems)) {
+        const localFridge = this.listFridgeItems()
+        if (localFridge.length > 0) migratePayload.fridgeItems = localFridge
+      }
+      if (!Array.isArray(cloud.shoppingItems)) {
+        const localShopping = this.getShoppingList()
+        if (localShopping.length > 0) migratePayload.shoppingItems = localShopping
+      }
+      if (Object.keys(migratePayload).length > 0 && this.hasCachedSession()) {
+        void this.requestJson('PATCH', '/space/meta', migratePayload, { queued: true })
+      }
     }
 
     const storedTags = readLocal<string[] | null>(STORAGE_KEYS.TAGS, null)
@@ -663,6 +703,8 @@ class CloudKitchenRepository {
       events: readLocal<MealEvent[]>(STORAGE_KEYS.EVENTS, []),
       activeEventId: readLocal<string>(STORAGE_KEYS.ACTIVE_EVENT_ID, ''),
       friendTaboos: readLocal<string[]>(STORAGE_KEYS.TABOOS, []),
+      fridgeItems: this.listFridgeItems(),
+      shoppingItems: this.getShoppingList(),
       pantryStaples: readLocal<string[]>(STORAGE_KEYS.PANTRY_STAPLES, [...DEFAULT_PANTRY_STAPLES]),
       quickMiscItems: readLocal<string[]>(STORAGE_KEYS.QUICK_MISC, [...QUICK_SHOPPING_MISC]),
       quickFridgePicks,
@@ -683,7 +725,9 @@ class CloudKitchenRepository {
     }
     writeLocal(STORAGE_KEYS.RECIPES, list)
     if (this.hasCachedSession()) {
-      await this.callKitchenSync({ action: 'upsertRecipe', recipe })
+      await this.requestJson('PUT', `/recipes/${encodeURIComponent(recipe.id)}`, recipe, {
+        queued: true,
+      })
     }
   }
 
@@ -692,16 +736,17 @@ class CloudKitchenRepository {
     if (!this.hasCachedSession()) return
     const CHUNK = 20
     if (recipes.length <= CHUNK) {
-      await this.callKitchenSync({ action: 'pushRecipes', mode: 'replace', recipes })
+      await this.requestJson('POST', '/recipes/bulk', { mode: 'replace', recipes }, { queued: true })
       return
     }
     for (let i = 0; i < recipes.length; i += CHUNK) {
       const chunk = recipes.slice(i, i + CHUNK)
-      await this.callKitchenSync({
-        action: 'pushRecipes',
-        mode: i === 0 ? 'replace' : 'append',
-        recipes: chunk,
-      })
+      await this.requestJson(
+        'POST',
+        '/recipes/bulk',
+        { mode: i === 0 ? 'replace' : 'append', recipes: chunk },
+        { queued: true },
+      )
     }
   }
 
@@ -709,14 +754,16 @@ class CloudKitchenRepository {
     const list = readLocal<Recipe[]>(STORAGE_KEYS.RECIPES, []).filter(r => r.id !== recipeId)
     writeLocal(STORAGE_KEYS.RECIPES, list)
     if (this.hasCachedSession()) {
-      await this.callKitchenSync({ action: 'deleteRecipe', recipeId })
+      await this.requestJson('DELETE', `/recipes/${encodeURIComponent(recipeId)}`, undefined, {
+        queued: true,
+      })
     }
   }
 
   async saveTags(tags: string[]): Promise<void> {
     writeLocal(STORAGE_KEYS.TAGS, tags)
     if (this.hasCachedSession()) {
-      await this.callKitchenSync({ action: 'pushSpaceMeta', tags })
+      await this.requestJson('PATCH', '/space/meta', { tags }, { queued: true })
     }
   }
 
@@ -726,61 +773,75 @@ class CloudKitchenRepository {
       writeLocal(STORAGE_KEYS.ACTIVE_EVENT_ID, activeEventId)
     }
     if (this.hasCachedSession()) {
-      await this.callKitchenSync({
-        action: 'pushEvents',
-        events,
-        ...(activeEventId !== undefined ? { activeEventId } : {}),
-      })
+      await this.requestJson(
+        'PUT',
+        '/events',
+        {
+          events,
+          ...(activeEventId !== undefined ? { activeEventId } : {}),
+        },
+        { queued: true },
+      )
     }
   }
 
   async saveActiveEventId(activeEventId: string): Promise<void> {
     writeLocal(STORAGE_KEYS.ACTIVE_EVENT_ID, activeEventId)
     if (this.hasCachedSession()) {
-      await this.callKitchenSync({ action: 'pushEvents', activeEventId })
+      await this.requestJson('PUT', '/events/active', { activeEventId }, { queued: true })
     }
   }
 
   async saveFriendTaboos(friendTaboos: string[]): Promise<void> {
     writeLocal(STORAGE_KEYS.TABOOS, friendTaboos)
     if (this.hasCachedSession()) {
-      await this.callKitchenSync({ action: 'pushSpaceMeta', friendTaboos })
+      await this.requestJson('PATCH', '/space/meta', { friendTaboos }, { queued: true })
     }
   }
 
-  async savePantryStaples(pantryStaples: string[]): Promise<void> {
+  async savePantryStaples(pantryStaples: string[]): Promise<boolean> {
     writeLocal(STORAGE_KEYS.PANTRY_STAPLES, pantryStaples)
     if (this.hasCachedSession()) {
-      await this.callKitchenSync({ action: 'pushSpaceMeta', pantryStaples })
+      const res = await this.requestJson('PATCH', '/space/meta', { pantryStaples }, { queued: true })
+      return Boolean(res?.ok)
     }
+    return false
   }
 
-  async saveQuickMiscItems(quickMiscItems: string[]): Promise<void> {
+  async saveQuickMiscItems(quickMiscItems: string[]): Promise<boolean> {
     writeLocal(STORAGE_KEYS.QUICK_MISC, quickMiscItems)
     if (this.hasCachedSession()) {
-      await this.callKitchenSync({ action: 'pushSpaceMeta', quickMiscItems })
+      const res = await this.requestJson('PATCH', '/space/meta', { quickMiscItems }, { queued: true })
+      return Boolean(res?.ok)
     }
+    return false
   }
 
-  async saveQuickFridgePicks(quickFridgePicks: Record<StorageZone, string[]>): Promise<void> {
+  async saveQuickFridgePicks(quickFridgePicks: Record<StorageZone, string[]>): Promise<boolean> {
     writeLocal(STORAGE_KEYS.QUICK_FRIDGE, quickFridgePicks)
     if (this.hasCachedSession()) {
-      await this.callKitchenSync({ action: 'pushSpaceMeta', quickFridgePicks })
+      const res = await this.requestJson('PATCH', '/space/meta', { quickFridgePicks }, { queued: true })
+      return Boolean(res?.ok)
     }
+    return false
   }
 
-  async saveAisleCategories(aisleCategories: string[]): Promise<void> {
+  async saveAisleCategories(aisleCategories: string[]): Promise<boolean> {
     writeLocal(STORAGE_KEYS.AISLES, aisleCategories)
     if (this.hasCachedSession()) {
-      await this.callKitchenSync({ action: 'pushSpaceMeta', aisleCategories })
+      const res = await this.requestJson('PATCH', '/space/meta', { aisleCategories }, { queued: true })
+      return Boolean(res?.ok)
     }
+    return false
   }
 
-  async saveIngredientZoneMap(ingredientZoneMap: Record<string, string>): Promise<void> {
+  async saveIngredientZoneMap(ingredientZoneMap: Record<string, string>): Promise<boolean> {
     writeLocal(STORAGE_KEYS.INGREDIENT_ZONES, ingredientZoneMap)
     if (this.hasCachedSession()) {
-      await this.callKitchenSync({ action: 'pushSpaceMeta', ingredientZoneMap })
+      const res = await this.requestJson('PATCH', '/space/meta', { ingredientZoneMap }, { queued: true })
+      return Boolean(res?.ok)
     }
+    return false
   }
 
   listFridgeItems(): FridgeItem[] {
@@ -791,16 +852,44 @@ class CloudKitchenRepository {
     }))
   }
 
-  saveFridgeItems(items: FridgeItem[]): void {
+  async saveFridgeItems(items: FridgeItem[]): Promise<boolean> {
     writeLocal(STORAGE_KEYS.FRIDGE, items)
+    if (this.hasCachedSession()) {
+      const res = await this.requestJson('PATCH', '/space/meta', { fridgeItems: items }, { queued: true })
+      return Boolean(res?.ok)
+    }
+    return false
   }
 
   getShoppingList(): ShoppingItem[] {
     return readLocal<ShoppingItem[]>(STORAGE_KEYS.SHOPPING, [])
   }
 
-  saveShoppingList(items: ShoppingItem[]): void {
+  async saveShoppingList(items: ShoppingItem[]): Promise<boolean> {
     writeLocal(STORAGE_KEYS.SHOPPING, items)
+    if (this.hasCachedSession()) {
+      const res = await this.requestJson('PATCH', '/space/meta', { shoppingItems: items }, { queued: true })
+      return Boolean(res?.ok)
+    }
+    return false
+  }
+
+  async saveFridgeAndShopping(
+    fridgeItems: FridgeItem[],
+    shoppingItems: ShoppingItem[],
+  ): Promise<boolean> {
+    writeLocal(STORAGE_KEYS.FRIDGE, fridgeItems)
+    writeLocal(STORAGE_KEYS.SHOPPING, shoppingItems)
+    if (this.hasCachedSession()) {
+      const res = await this.requestJson(
+        'PATCH',
+        '/space/meta',
+        { fridgeItems, shoppingItems },
+        { queued: true },
+      )
+      return Boolean(res?.ok)
+    }
+    return false
   }
 
   async enterEventInvite(
@@ -811,11 +900,11 @@ class CloudKitchenRepository {
     if (nickname?.trim()) {
       this.saveDinerNickname(nickname.trim())
     }
-    const res = await this.callKitchenSync({
-      action: 'enterEventInvite',
-      eventId,
-      inviteToken,
-      allowInitOwner: false,
+    const qs = new URLSearchParams()
+    if (inviteToken) qs.set('token', inviteToken)
+    if (eventId) qs.set('eventId', eventId)
+    const res = await this.requestJson('GET', `/invite?${qs.toString()}`, undefined, {
+      isPublic: true,
     })
     if (!res) {
       return { ok: false, message: '网络异常，请检查网络后重试' }
@@ -845,11 +934,27 @@ class CloudKitchenRepository {
   async friendMutateOrder(
     params: FriendOrderMutateParams,
   ): Promise<{ ok: boolean; message?: string; event?: MealEvent; friendTaboos?: string[] }> {
-    const res = await this.callKitchenSync({
-      action: 'friendMutateOrder',
-      ...params,
-      allowInitOwner: false,
-    })
+    const isTaboo = params.op === 'addTaboo'
+    const res = await this.requestJson(
+      'POST',
+      isTaboo ? '/invite/taboos' : '/invite/orders',
+      isTaboo
+        ? {
+            inviteToken: params.inviteToken,
+            eventId: params.eventId,
+            tabooRule: params.tabooRule || '',
+          }
+        : {
+            inviteToken: params.inviteToken,
+            eventId: params.eventId,
+            op: params.op,
+            recipeId: params.recipeId || '',
+            orderedBy: params.orderedBy || '好友',
+            note: params.note,
+            portions: params.portions,
+          },
+      { isPublic: true, queued: true },
+    )
     if (!res) {
       return { ok: false, message: '网络开小差了，请稍后重试' }
     }

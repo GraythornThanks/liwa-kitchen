@@ -23,6 +23,7 @@ import type {
 } from '@/types/domain'
 import { useAuthStore } from './authStore'
 import { useRecipeStore } from './recipeStore'
+import { toast } from './toastStore'
 
 function formatTodayOffset(daysOffset = 0): string {
   const d = new Date()
@@ -35,6 +36,19 @@ function formatTodayOffset(daysOffset = 0): string {
 
 const NON_STOCKABLE_MISC_RE = /(?:纸|餐巾纸|抽纸|保鲜膜|垃圾袋|一次性|手套|铝箔|锡纸|牙签|洗洁精|百洁布)/
 
+let lastInventorySyncWarnAt = 0
+function syncInventoryWrite(task: Promise<boolean>): void {
+  void task.then((synced) => {
+    if (!synced && useAuthStore.getState().authenticated) {
+      const now = Date.now()
+      if (now - lastInventorySyncWarnAt > 5000) {
+        lastInventorySyncWarnAt = now
+        toast('已暂存本地，云端同步失败，请检查网络', 'error')
+      }
+    }
+  })
+}
+
 export interface ActiveEventTabooItem {
   recipeId: string
   recipeTitle: string
@@ -44,6 +58,7 @@ export interface ActiveEventTabooItem {
 interface KitchenState {
   initialized: boolean
   syncing: boolean
+  lastSyncedAt: number
   events: MealEvent[]
   activeEventId: string
   fridgeItems: FridgeItem[]
@@ -56,6 +71,7 @@ interface KitchenState {
 
   ensureInitialized: (forceRefresh?: boolean) => Promise<void>
   refreshFromCloud: () => Promise<void>
+  resetSessionState: () => void
 
   // Derived helpers
   getActiveEvent: () => MealEvent | null
@@ -105,23 +121,19 @@ interface KitchenState {
   // Settings (staples, quick misc, quick fridge picks, aisles, zone map)
   addPantryStaple: (name: string) => Promise<boolean>
   removePantryStaple: (name: string) => Promise<void>
-  resetDefaultPantryStaples: () => Promise<void>
 
   addQuickMiscOption: (name: string) => Promise<boolean>
   removeQuickMiscOption: (name: string) => Promise<void>
   renameQuickMiscOption: (oldName: string, nextName: string) => Promise<boolean>
-  resetDefaultQuickMisc: () => Promise<void>
 
   addQuickFridgePick: (zone: StorageZone, name: string) => Promise<boolean>
   removeQuickFridgePick: (zone: StorageZone, name: string) => Promise<void>
   renameQuickFridgePick: (zone: StorageZone, oldName: string, nextName: string) => Promise<boolean>
-  resetDefaultQuickFridgePicks: (zone?: StorageZone) => Promise<void>
 
   addAisleCategory: (name: string) => Promise<boolean>
   renameAisleCategory: (oldName: string, nextName: string) => Promise<boolean>
   removeAisleCategory: (name: string) => Promise<boolean>
   reorderAisleCategories: (nextOrder: string[]) => Promise<void>
-  resetDefaultAisleCategories: () => Promise<void>
 
   setIngredientZone: (ingredientName: string, zoneName: string) => Promise<void>
   removeIngredientZone: (ingredientName: string) => Promise<void>
@@ -130,6 +142,7 @@ interface KitchenState {
 export const useKitchenStore = create<KitchenState>((set, get) => ({
   initialized: false,
   syncing: false,
+  lastSyncedAt: 0,
   events: [],
   activeEventId: '',
   fridgeItems: repository.listFridgeItems(),
@@ -164,10 +177,11 @@ export const useKitchenStore = create<KitchenState>((set, get) => ({
 
       set({
         initialized: true,
+        lastSyncedAt: Date.now(),
         events: snap.events,
         activeEventId: activeId,
-        fridgeItems: repository.listFridgeItems(),
-        shoppingItems: repository.getShoppingList(),
+        fridgeItems: snap.fridgeItems,
+        shoppingItems: snap.shoppingItems,
         pantryStaples: snap.pantryStaples,
         quickMiscItems: snap.quickMiscItems,
         quickFridgePicks: snap.quickFridgePicks,
@@ -177,6 +191,10 @@ export const useKitchenStore = create<KitchenState>((set, get) => ({
     } finally {
       set({ syncing: false, initialized: true })
     }
+  },
+
+  resetSessionState: () => {
+    set({ initialized: false, lastSyncedAt: 0 })
   },
 
   getActiveEvent: () => {
@@ -234,14 +252,20 @@ export const useKitchenStore = create<KitchenState>((set, get) => ({
   buildInviteUrl: (eventId?: string) => {
     const evt = eventId
       ? get().events.find(e => e.id === eventId)
-      : get().getActiveEvent()
+      : (() => {
+          const active = get().getActiveEvent()
+          return active && active.status !== 'done' ? active : null
+        })()
     const token = useAuthStore.getState().inviteToken || repository.getInviteToken()
     const configuredOrigin = ((import.meta.env.VITE_PUBLIC_WEB_ORIGIN as string | undefined) || '')
       .trim()
       .replace(/\/+$/, '')
     let origin = configuredOrigin
     if (!origin && Capacitor.isNativePlatform()) {
-      const apiUrl = (import.meta.env.VITE_CLOUDBASE_HTTP_URL as string | undefined) || ''
+      const apiUrl =
+        (import.meta.env.VITE_API_BASE_URL as string | undefined)
+        || (import.meta.env.VITE_CLOUDBASE_HTTP_URL as string | undefined)
+        || ''
       try {
         if (/^https?:\/\//i.test(apiUrl)) {
           origin = new URL(apiUrl).origin
@@ -500,7 +524,7 @@ export const useKitchenStore = create<KitchenState>((set, get) => ({
     }
 
     set({ shoppingItems: merged })
-    repository.saveShoppingList(merged)
+    syncInventoryWrite(repository.saveShoppingList(merged))
   },
 
   addManualShoppingItem: (input, preferredCategory) => {
@@ -543,7 +567,7 @@ export const useKitchenStore = create<KitchenState>((set, get) => ({
       ]
     }
     set({ shoppingItems: next })
-    repository.saveShoppingList(next)
+    syncInventoryWrite(repository.saveShoppingList(next))
     return true
   },
 
@@ -579,7 +603,7 @@ export const useKitchenStore = create<KitchenState>((set, get) => ({
       }
     }
     set({ shoppingItems: next })
-    repository.saveShoppingList(next)
+    syncInventoryWrite(repository.saveShoppingList(next))
     return added
   },
 
@@ -588,7 +612,7 @@ export const useKitchenStore = create<KitchenState>((set, get) => ({
       i.id === id ? { ...i, isStaple: false, checked: false } : i,
     )
     set({ shoppingItems: next })
-    repository.saveShoppingList(next)
+    syncInventoryWrite(repository.saveShoppingList(next))
   },
 
   demoteToStaple: (id) => {
@@ -596,13 +620,13 @@ export const useKitchenStore = create<KitchenState>((set, get) => ({
       i.id === id ? { ...i, isStaple: true, checked: false } : i,
     )
     set({ shoppingItems: next })
-    repository.saveShoppingList(next)
+    syncInventoryWrite(repository.saveShoppingList(next))
   },
 
   toggleShoppingCheck: (id) => {
     const next = get().shoppingItems.map(i => (i.id === id ? { ...i, checked: !i.checked } : i))
     set({ shoppingItems: next })
-    repository.saveShoppingList(next)
+    syncInventoryWrite(repository.saveShoppingList(next))
   },
 
   updateShoppingItem: (id, patch) => {
@@ -617,7 +641,7 @@ export const useKitchenStore = create<KitchenState>((set, get) => ({
         : i,
     )
     set({ shoppingItems: next })
-    repository.saveShoppingList(next)
+    syncInventoryWrite(repository.saveShoppingList(next))
   },
 
   adjustShoppingItemAmount: (id, delta) => {
@@ -640,24 +664,24 @@ export const useKitchenStore = create<KitchenState>((set, get) => ({
       return { ...i, totalAmount: nextVal, unit: '份', displayAmount: `${nextVal}份` }
     })
     set({ shoppingItems: next })
-    repository.saveShoppingList(next)
+    syncInventoryWrite(repository.saveShoppingList(next))
   },
 
   removeShoppingItem: (id) => {
     const next = get().shoppingItems.filter(i => i.id !== id)
     set({ shoppingItems: next })
-    repository.saveShoppingList(next)
+    syncInventoryWrite(repository.saveShoppingList(next))
   },
 
   clearCheckedShoppingItems: () => {
     const next = get().shoppingItems.filter(i => !i.checked)
     set({ shoppingItems: next })
-    repository.saveShoppingList(next)
+    syncInventoryWrite(repository.saveShoppingList(next))
   },
 
   clearAllShoppingItems: () => {
     set({ shoppingItems: [] })
-    repository.saveShoppingList([])
+    syncInventoryWrite(repository.saveShoppingList([]))
   },
 
   restockCheckedToFridge: () => {
@@ -693,8 +717,7 @@ export const useKitchenStore = create<KitchenState>((set, get) => ({
 
     const remainingShopping = get().shoppingItems.filter(i => !i.checked)
     set({ fridgeItems: fridge, shoppingItems: remainingShopping })
-    repository.saveFridgeItems(fridge)
-    repository.saveShoppingList(remainingShopping)
+    syncInventoryWrite(repository.saveFridgeAndShopping(fridge, remainingShopping))
     return { addedCount, skippedMisc }
   },
 
@@ -737,7 +760,7 @@ export const useKitchenStore = create<KitchenState>((set, get) => ({
 
     if (changed) {
       set({ fridgeItems: fridge })
-      repository.saveFridgeItems(fridge)
+      syncInventoryWrite(repository.saveFridgeItems(fridge))
     }
     return changed
   },
@@ -755,7 +778,7 @@ export const useKitchenStore = create<KitchenState>((set, get) => ({
   toggleFridgeUrgent: (id) => {
     const next = get().fridgeItems.map(f => (f.id === id ? { ...f, urgent: !f.urgent } : f))
     set({ fridgeItems: next })
-    repository.saveFridgeItems(next)
+    syncInventoryWrite(repository.saveFridgeItems(next))
   },
 
   updateFridgeItemMeta: (id, patch) => {
@@ -769,13 +792,13 @@ export const useKitchenStore = create<KitchenState>((set, get) => ({
         : f,
     )
     set({ fridgeItems: next })
-    repository.saveFridgeItems(next)
+    syncInventoryWrite(repository.saveFridgeItems(next))
   },
 
   removeFridgeItem: (id) => {
     const next = get().fridgeItems.filter(f => f.id !== id)
     set({ fridgeItems: next })
-    repository.saveFridgeItems(next)
+    syncInventoryWrite(repository.saveFridgeItems(next))
   },
 
   addPantryStaple: async (name) => {
@@ -783,20 +806,20 @@ export const useKitchenStore = create<KitchenState>((set, get) => ({
     if (!clean || get().pantryStaples.includes(clean)) return false
     const next = [...get().pantryStaples, clean]
     set({ pantryStaples: next })
-    await repository.savePantryStaples(next)
+    const synced = await repository.savePantryStaples(next)
+    if (!synced && useAuthStore.getState().authenticated) {
+      toast('已暂存本地，云端同步失败，请检查网络', 'error')
+    }
     return true
   },
 
   removePantryStaple: async (name) => {
     const next = get().pantryStaples.filter(s => s !== name)
     set({ pantryStaples: next })
-    await repository.savePantryStaples(next)
-  },
-
-  resetDefaultPantryStaples: async () => {
-    const next = [...DEFAULT_PANTRY_STAPLES]
-    set({ pantryStaples: next })
-    await repository.savePantryStaples(next)
+    const synced = await repository.savePantryStaples(next)
+    if (!synced && useAuthStore.getState().authenticated) {
+      toast('已暂存本地，云端同步失败，请检查网络', 'error')
+    }
   },
 
   addQuickMiscOption: async (name) => {
@@ -804,14 +827,20 @@ export const useKitchenStore = create<KitchenState>((set, get) => ({
     if (!clean || get().quickMiscItems.includes(clean)) return false
     const next = [...get().quickMiscItems, clean]
     set({ quickMiscItems: next })
-    await repository.saveQuickMiscItems(next)
+    const synced = await repository.saveQuickMiscItems(next)
+    if (!synced && useAuthStore.getState().authenticated) {
+      toast('已暂存本地，云端同步失败，请检查网络', 'error')
+    }
     return true
   },
 
   removeQuickMiscOption: async (name) => {
     const next = get().quickMiscItems.filter(s => s !== name)
     set({ quickMiscItems: next })
-    await repository.saveQuickMiscItems(next)
+    const synced = await repository.saveQuickMiscItems(next)
+    if (!synced && useAuthStore.getState().authenticated) {
+      toast('已暂存本地，云端同步失败，请检查网络', 'error')
+    }
   },
 
   renameQuickMiscOption: async (oldName, nextName) => {
@@ -819,14 +848,11 @@ export const useKitchenStore = create<KitchenState>((set, get) => ({
     if (!clean || (clean !== oldName && get().quickMiscItems.includes(clean))) return false
     const next = get().quickMiscItems.map(s => (s === oldName ? clean : s))
     set({ quickMiscItems: next })
-    await repository.saveQuickMiscItems(next)
+    const synced = await repository.saveQuickMiscItems(next)
+    if (!synced && useAuthStore.getState().authenticated) {
+      toast('已暂存本地，云端同步失败，请检查网络', 'error')
+    }
     return true
-  },
-
-  resetDefaultQuickMisc: async () => {
-    const next = [...QUICK_SHOPPING_MISC]
-    set({ quickMiscItems: next })
-    await repository.saveQuickMiscItems(next)
   },
 
   addQuickFridgePick: async (zone, name) => {
@@ -835,7 +861,10 @@ export const useKitchenStore = create<KitchenState>((set, get) => ({
     if (!clean || current.includes(clean)) return false
     const next = { ...get().quickFridgePicks, [zone]: [...current, clean] }
     set({ quickFridgePicks: next })
-    await repository.saveQuickFridgePicks(next)
+    const synced = await repository.saveQuickFridgePicks(next)
+    if (!synced && useAuthStore.getState().authenticated) {
+      toast('已暂存本地，云端同步失败，请检查网络', 'error')
+    }
     return true
   },
 
@@ -845,7 +874,10 @@ export const useKitchenStore = create<KitchenState>((set, get) => ({
       [zone]: (get().quickFridgePicks[zone] || []).filter(i => i !== name),
     }
     set({ quickFridgePicks: next })
-    await repository.saveQuickFridgePicks(next)
+    const synced = await repository.saveQuickFridgePicks(next)
+    if (!synced && useAuthStore.getState().authenticated) {
+      toast('已暂存本地，云端同步失败，请检查网络', 'error')
+    }
   },
 
   renameQuickFridgePick: async (zone, oldName, nextName) => {
@@ -857,20 +889,11 @@ export const useKitchenStore = create<KitchenState>((set, get) => ({
       [zone]: list.map(i => (i === oldName ? clean : i)),
     }
     set({ quickFridgePicks: next })
-    await repository.saveQuickFridgePicks(next)
+    const synced = await repository.saveQuickFridgePicks(next)
+    if (!synced && useAuthStore.getState().authenticated) {
+      toast('已暂存本地，云端同步失败，请检查网络', 'error')
+    }
     return true
-  },
-
-  resetDefaultQuickFridgePicks: async (zone) => {
-    const next: Record<StorageZone, string[]> = zone
-      ? { ...get().quickFridgePicks, [zone]: [...QUICK_FRIDGE_PICKS[zone]] }
-      : {
-          冷藏: [...QUICK_FRIDGE_PICKS['冷藏']],
-          冷冻: [...QUICK_FRIDGE_PICKS['冷冻']],
-          常温: [...QUICK_FRIDGE_PICKS['常温']],
-        }
-    set({ quickFridgePicks: next })
-    await repository.saveQuickFridgePicks(next)
   },
 
   addAisleCategory: async (name) => {
@@ -894,7 +917,7 @@ export const useKitchenStore = create<KitchenState>((set, get) => ({
       i.category === oldName ? { ...i, category: clean } : i,
     )
     set({ aisleCategories: nextAisles, ingredientZoneMap: nextMap, shoppingItems: nextShop })
-    repository.saveShoppingList(nextShop)
+    await repository.saveShoppingList(nextShop)
     await repository.saveAisleCategories(nextAisles)
     await repository.saveIngredientZoneMap(nextMap)
     return true
@@ -912,7 +935,7 @@ export const useKitchenStore = create<KitchenState>((set, get) => ({
       i.category === name ? { ...i, category: fallback } : i,
     )
     set({ aisleCategories: nextAisles, ingredientZoneMap: nextMap, shoppingItems: nextShop })
-    repository.saveShoppingList(nextShop)
+    await repository.saveShoppingList(nextShop)
     await repository.saveAisleCategories(nextAisles)
     await repository.saveIngredientZoneMap(nextMap)
     return true
@@ -921,12 +944,6 @@ export const useKitchenStore = create<KitchenState>((set, get) => ({
   reorderAisleCategories: async (nextOrder) => {
     set({ aisleCategories: nextOrder })
     await repository.saveAisleCategories(nextOrder)
-  },
-
-  resetDefaultAisleCategories: async () => {
-    const next = [...AISLE_ORDER]
-    set({ aisleCategories: next })
-    await repository.saveAisleCategories(next)
   },
 
   setIngredientZone: async (ingredientName, zoneName) => {
@@ -938,7 +955,7 @@ export const useKitchenStore = create<KitchenState>((set, get) => ({
       i.standardName === cleanIng ? { ...i, category: cleanZone } : i,
     )
     set({ ingredientZoneMap: nextMap, shoppingItems: nextShop })
-    repository.saveShoppingList(nextShop)
+    await repository.saveShoppingList(nextShop)
     await repository.saveIngredientZoneMap(nextMap)
   },
 

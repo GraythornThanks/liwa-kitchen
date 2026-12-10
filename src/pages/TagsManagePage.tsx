@@ -16,13 +16,30 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { ArrowLeft, GripVertical, Plus, Trash2 } from 'lucide-react'
+import { ArrowLeft, GripVertical, Pencil, Plus, Trash2 } from 'lucide-react'
 import AppShell from '@/components/AppShell'
+import ModalDialog from '@/components/ModalDialog'
 import { INGREDIENT_EMOJI_PALETTE } from '@/core/seed/demoRecipes'
 import { useRecipeStore } from '@/stores/recipeStore'
 import { toast } from '@/stores/toastStore'
 
-function SortableTagRow({ tag, onRemove }: { tag: string; onRemove: () => void }) {
+function splitTagLabel(tag: string): { emoji: string; name: string } {
+  const m = tag.trim().match(/^(\S+)\s+(.+)$/)
+  if (m && /\p{Extended_Pictographic}/u.test(m[1])) {
+    return { emoji: m[1], name: m[2].trim() }
+  }
+  return { emoji: '', name: tag.trim() }
+}
+
+function SortableTagRow({
+  tag,
+  onEdit,
+  onRemove,
+}: {
+  tag: string
+  onEdit: () => void
+  onRemove: () => void
+}) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: tag })
   const style = { transform: CSS.Transform.toString(transform), transition }
 
@@ -46,6 +63,14 @@ function SortableTagRow({ tag, onRemove }: { tag: string; onRemove: () => void }
       <span className="flex-1 min-w-0 truncate text-[0.9375rem] font-semibold text-ink">{tag}</span>
       <button
         type="button"
+        onClick={onEdit}
+        aria-label={`编辑分类 ${tag}`}
+        className="icon-btn shrink-0 text-ink-muted hover:!text-rim hover:!bg-rim-tint"
+      >
+        <Pencil className="w-[17px] h-[17px]" aria-hidden="true" />
+      </button>
+      <button
+        type="button"
         onClick={onRemove}
         aria-label={`删除分类 ${tag}`}
         className="icon-btn shrink-0 text-ink-muted hover:!text-chili hover:!bg-chili-tint"
@@ -60,11 +85,15 @@ export default function TagsManagePage() {
   const navigate = useNavigate()
   const managedTags = useRecipeStore(s => s.managedTags)
   const addManagedTag = useRecipeStore(s => s.addManagedTag)
+  const renameManagedTag = useRecipeStore(s => s.renameManagedTag)
   const removeManagedTag = useRecipeStore(s => s.removeManagedTag)
   const reorderManagedTags = useRecipeStore(s => s.reorderManagedTags)
 
   const [pickedEmoji, setPickedEmoji] = useState('🍳')
   const [tagName, setTagName] = useState('')
+  const [editingTag, setEditingTag] = useState<string | null>(null)
+  const [editEmoji, setEditEmoji] = useState('')
+  const [editName, setEditName] = useState('')
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -82,6 +111,32 @@ export default function TagsManagePage() {
     if (ok) {
       setTagName('')
       toast(`已新增分类：${label}`, 'success')
+    } else {
+      toast('分类已存在或名称无效', 'error')
+    }
+  }
+
+  const openEdit = (tag: string) => {
+    const { emoji, name } = splitTagLabel(tag)
+    setEditingTag(tag)
+    setEditEmoji(emoji)
+    setEditName(name)
+  }
+
+  const handleSaveEdit = async () => {
+    if (!editingTag) return
+    const clean = editName.trim()
+    if (!clean) {
+      toast('请输入分类名称')
+      return
+    }
+    const nextLabel = editEmoji ? `${editEmoji} ${clean}` : clean
+    const ok = await renameManagedTag(editingTag, nextLabel)
+    if (ok) {
+      setEditingTag(null)
+      if (nextLabel !== editingTag) {
+        toast(`已更新分类：${nextLabel}`, 'success')
+      }
     } else {
       toast('分类已存在或名称无效', 'error')
     }
@@ -177,6 +232,7 @@ export default function TagsManagePage() {
                     <SortableTagRow
                       key={tag}
                       tag={tag}
+                      onEdit={() => openEdit(tag)}
                       onRemove={() => void removeManagedTag(tag)}
                     />
                   ))}
@@ -186,6 +242,74 @@ export default function TagsManagePage() {
           )}
         </section>
       </div>
+
+      <ModalDialog
+        open={editingTag !== null}
+        title="编辑分类"
+        onClose={() => setEditingTag(null)}
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            void handleSaveEdit()
+          }}
+          className="flex flex-col gap-4"
+        >
+          <div className="flex items-center gap-2">
+            <span
+              className="w-11 h-11 rounded-lg bg-surface-subtle border-[1.5px] border-line flex items-center justify-center text-xl shrink-0"
+              aria-hidden="true"
+            >
+              {editEmoji || '—'}
+            </span>
+            <input
+              type="text"
+              value={editName}
+              onChange={e => setEditName(e.target.value)}
+              placeholder="分类名"
+              aria-label="编辑分类名"
+              className="field flex-1 min-w-0"
+            />
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <span className="text-sm text-ink-muted">选一个图标</span>
+              {editEmoji && (
+                <button
+                  type="button"
+                  onClick={() => setEditEmoji('')}
+                  className="text-xs font-semibold text-ink-muted hover:text-rim cursor-pointer min-h-0"
+                >
+                  清除图标
+                </button>
+              )}
+            </div>
+            <div role="group" aria-label="编辑分类图标" className="flex flex-wrap gap-1.5">
+              {INGREDIENT_EMOJI_PALETTE.map(em => (
+                <button
+                  key={em}
+                  type="button"
+                  onClick={() => setEditEmoji(prev => (prev === em ? '' : em))}
+                  aria-pressed={editEmoji === em}
+                  aria-label={`选择图标 ${em}`}
+                  className={`w-11 h-11 rounded-full text-xl flex items-center justify-center border-[1.5px] cursor-pointer transition-colors ${
+                    editEmoji === em
+                      ? 'bg-rim-tint border-rim'
+                      : 'bg-surface-subtle border-transparent hover:border-line'
+                  }`}
+                >
+                  {em}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <button type="submit" className="btn btn-primary w-full">
+            保存
+          </button>
+        </form>
+      </ModalDialog>
     </AppShell>
   )
 }

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Check,
@@ -8,17 +8,17 @@ import {
   Minus,
   Package,
   PackageCheck,
-  Pencil,
   Plus,
   RefreshCw,
   Refrigerator,
+  ShoppingBasket,
   Snowflake,
   Trash2,
-  X,
 } from 'lucide-react'
 import { deviceAdapter } from '@/adapters/device'
 import AppShell from '@/components/AppShell'
 import ModalDialog from '@/components/ModalDialog'
+import QuickPickComboInput from '@/components/QuickPickComboInput'
 import { useKitchenStore } from '@/stores/kitchenStore'
 import { useRecipeStore } from '@/stores/recipeStore'
 import { toast } from '@/stores/toastStore'
@@ -73,7 +73,6 @@ export default function KitchenPage() {
 
   const addQuickMiscOption = useKitchenStore(s => s.addQuickMiscOption)
   const removeQuickMiscOption = useKitchenStore(s => s.removeQuickMiscOption)
-  const resetDefaultQuickMisc = useKitchenStore(s => s.resetDefaultQuickMisc)
 
   const addQuickFridgeItem = useKitchenStore(s => s.addQuickFridgeItem)
   const toggleQuickFridgeChip = useKitchenStore(s => s.toggleQuickFridgeChip)
@@ -83,12 +82,9 @@ export default function KitchenPage() {
 
   const addQuickFridgePick = useKitchenStore(s => s.addQuickFridgePick)
   const removeQuickFridgePick = useKitchenStore(s => s.removeQuickFridgePick)
-  const resetDefaultQuickFridgePicks = useKitchenStore(s => s.resetDefaultQuickFridgePicks)
 
   const [tab, setTab] = useState<'shopping' | 'fridge'>('shopping')
   const [miscInput, setMiscInput] = useState('')
-  const [editingMiscPresets, setEditingMiscPresets] = useState(false)
-  const [newMiscPreset, setNewMiscPreset] = useState('')
   const [showStaples, setShowStaples] = useState(false)
   const [editingShopItem, setEditingShopItem] = useState<ShoppingItem | null>(null)
   const [editItemAmount, setEditItemAmount] = useState('')
@@ -96,8 +92,14 @@ export default function KitchenPage() {
 
   const [selectedZone, setSelectedZone] = useState<StorageZone>('冷藏')
   const [fridgeInput, setFridgeInput] = useState('')
-  const [editingFridgePresets, setEditingFridgePresets] = useState(false)
-  const [newFridgePreset, setNewFridgePreset] = useState('')
+
+  // Refresh shopping list & fridge from cloud when navigating to KitchenPage if stale
+  useEffect(() => {
+    const { initialized, syncing, lastSyncedAt, refreshFromCloud } = useKitchenStore.getState()
+    if (initialized && !syncing && Date.now() - lastSyncedAt > 5000) {
+      void refreshFromCloud()
+    }
+  }, [])
 
   const activeShoppingCount = shoppingItems.filter(i => !i.isStaple && !i.checked).length
   const checkedShoppingCount = shoppingItems.filter(i => !i.isStaple && i.checked).length
@@ -170,118 +172,29 @@ export default function KitchenPage() {
 
       {tab === 'shopping' ? (
         <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_19rem] lg:gap-8 lg:items-start">
-          {/* Tools: quick add, presets, list actions */}
+          {/* Tools: quick add with dropdown presets, list actions */}
           <aside className="flex flex-col gap-3 lg:col-start-2 lg:row-start-1 lg:sticky lg:top-4">
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                value={miscInput}
-                onChange={e => setMiscInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') handleAddMisc()
-                }}
-                placeholder="随手添一样，比如葱"
-                aria-label="添加一项到清单"
-                className="field !rounded-full flex-1 min-w-0"
-              />
-              <button
-                type="button"
-                onClick={handleAddMisc}
-                aria-label="添加到清单"
-                className="btn btn-primary shrink-0 !px-4"
-              >
-                <Plus className="w-4 h-4" aria-hidden="true" />
-                <span>添加</span>
-              </button>
-            </div>
+            <QuickPickComboInput
+              value={miscInput}
+              onChange={setMiscInput}
+              onSubmit={handleAddMisc}
+              placeholder="随手添一样，比如葱"
+              inputAriaLabel="添加一项到清单"
+              submitLabel="添加"
+              submitAriaLabel="添加到清单"
+              dropdownLabel="展开常买选项"
+              panelTitle="常买的东西"
+              options={quickMiscItems}
+              onPickOption={(item) => {
+                addManualShoppingItem(item)
+                toast(`已添加：${item}`)
+              }}
+              onAddOption={name => addQuickMiscOption(name)}
+              onRemoveOption={name => removeQuickMiscOption(name)}
+              newOptionPlaceholder="新增常买的东西"
+            />
 
-            <div role="group" aria-label="常买的东西，点一下加入清单" className="flex flex-wrap items-center gap-1.5">
-              {quickMiscItems.map(item =>
-                editingMiscPresets ? (
-                  <span key={item} className="chip !pr-1 !cursor-default">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        addManualShoppingItem(item)
-                        toast(`已添加：${item}`)
-                      }}
-                      className="cursor-pointer min-h-0"
-                    >
-                      + {item}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void removeQuickMiscOption(item)}
-                      aria-label={`移除快捷项 ${item}`}
-                      className="w-7 h-7 min-h-0 rounded-full inline-flex items-center justify-center text-chili hover:bg-chili-tint cursor-pointer"
-                    >
-                      <X className="w-3.5 h-3.5" aria-hidden="true" />
-                    </button>
-                  </span>
-                ) : (
-                  <button
-                    key={item}
-                    type="button"
-                    onClick={() => {
-                      addManualShoppingItem(item)
-                      toast(`已添加：${item}`)
-                    }}
-                    className="chip"
-                  >
-                    + {item}
-                  </button>
-                ),
-              )}
-              <button
-                type="button"
-                aria-pressed={editingMiscPresets}
-                onClick={() => setEditingMiscPresets(v => !v)}
-                className="chip !border-dashed !bg-transparent !text-ink-muted hover:!text-rim"
-              >
-                <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{editingMiscPresets ? '完成' : '编辑常买'}</span>
-              </button>
-            </div>
-
-            {editingMiscPresets && (
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  type="text"
-                  value={newMiscPreset}
-                  onChange={e => setNewMiscPreset(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && newMiscPreset.trim()) {
-                      void addQuickMiscOption(newMiscPreset)
-                      setNewMiscPreset('')
-                    }
-                  }}
-                  placeholder="新增常买的东西"
-                  aria-label="新增常买的东西"
-                  className="field flex-1 min-w-36"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (newMiscPreset.trim()) {
-                      void addQuickMiscOption(newMiscPreset)
-                      setNewMiscPreset('')
-                    }
-                  }}
-                  className="btn btn-quiet btn-sm"
-                >
-                  添加
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void resetDefaultQuickMisc()}
-                  className="btn btn-sm text-ink-muted hover:text-rim"
-                >
-                  恢复默认
-                </button>
-              </div>
-            )}
-
-            <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-line">
+            <div className="flex flex-wrap items-center gap-2">
               {activeEvent && (
                 <button
                   type="button"
@@ -313,9 +226,10 @@ export default function KitchenPage() {
           {/* The list */}
           <div className="flex flex-col gap-6 lg:col-start-1 lg:row-start-1 min-w-0">
             {groupedShopping.length === 0 ? (
-              <div className="panel px-6 py-10 text-center flex flex-col items-center gap-3">
-                <p className="m-0 text-base font-bold text-ink">清单是空的</p>
-                <p className="m-0 max-w-xs text-sm text-ink-muted">在上面随手添一样，或者按饭局点的菜一键算好。</p>
+              <div className="min-h-[calc(100dvh-21rem)] lg:min-h-[calc(100dvh-14rem)] px-6 pb-10 text-center flex flex-col items-center justify-center">
+                <ShoppingBasket className="w-10 h-10 text-rim/30 mb-3" aria-hidden="true" />
+                <p className="font-display text-2xl text-ink m-0">清单是空的</p>
+                <p className="m-0 mt-2 max-w-xs text-sm text-ink-muted">在上面随手添一样，或者按饭局点的菜一键算好。</p>
                 {activeEvent && (
                   <button
                     type="button"
@@ -323,7 +237,7 @@ export default function KitchenPage() {
                       rebuildShoppingFromEvent(activeEvent.id)
                       toast(`已按「${activeEvent.title}」重算清单`, 'success')
                     }}
-                    className="btn btn-primary mt-1"
+                    className="btn btn-primary mt-5"
                   >
                     按饭局算清单
                   </button>
@@ -529,117 +443,31 @@ export default function KitchenPage() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                value={fridgeInput}
-                onChange={e => setFridgeInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && fridgeInput.trim()) {
-                    addQuickFridgeItem(fridgeInput, selectedZone)
-                    setFridgeInput('')
-                  }
-                }}
-                placeholder={`放进${selectedZone}的食材`}
-                aria-label={`入库至${selectedZone}`}
-                className="field !rounded-full flex-1 min-w-0"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  if (fridgeInput.trim()) {
-                    addQuickFridgeItem(fridgeInput, selectedZone)
-                    setFridgeInput('')
-                  }
-                }}
-                aria-label="入库"
-                className="btn btn-primary shrink-0 !px-4"
-              >
-                <Plus className="w-4 h-4" aria-hidden="true" />
-                <span>入库</span>
-              </button>
-            </div>
-
-            <div>
-              <div role="group" aria-label={`${selectedZone}常用食材`} className="flex flex-wrap gap-1.5">
-                {(quickFridgePicks[selectedZone] || []).map((name) => {
-                  const stocked = fridgeNameSet.has(name)
-                  const stockedCls = stocked ? '!bg-glaze-tint !border-glaze/40 !text-glaze font-semibold' : ''
-                  const onTap = () => {
-                    const action = toggleQuickFridgeChip(name, selectedZone)
-                    toast(action === 'added' ? `已入库：${name}` : `已消耗移除：${name}`)
-                  }
-                  return editingFridgePresets ? (
-                    <span key={name} className={`chip !pr-1 !cursor-default ${stockedCls}`}>
-                      <button type="button" onClick={onTap} className="cursor-pointer min-h-0">
-                        {stocked ? '✓ ' : '+ '}
-                        {name}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void removeQuickFridgePick(selectedZone, name)}
-                        aria-label={`移除常用项 ${name}`}
-                        className="w-7 h-7 min-h-0 rounded-full inline-flex items-center justify-center text-chili hover:bg-chili-tint cursor-pointer"
-                      >
-                        <X className="w-3.5 h-3.5" aria-hidden="true" />
-                      </button>
-                    </span>
-                  ) : (
-                    <button key={name} type="button" onClick={onTap} className={`chip ${stockedCls}`}>
-                      {stocked ? '✓ ' : '+ '}
-                      {name}
-                    </button>
-                  )
-                })}
-                <button
-                  type="button"
-                  aria-pressed={editingFridgePresets}
-                  onClick={() => setEditingFridgePresets(v => !v)}
-                  className="chip !border-dashed !bg-transparent !text-ink-muted hover:!text-rim"
-                >
-                  <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{editingFridgePresets ? '完成' : '编辑常用'}</span>
-                </button>
-              </div>
-            </div>
-
-            {editingFridgePresets && (
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  type="text"
-                  value={newFridgePreset}
-                  onChange={e => setNewFridgePreset(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && newFridgePreset.trim()) {
-                      void addQuickFridgePick(selectedZone, newFridgePreset)
-                      setNewFridgePreset('')
-                    }
-                  }}
-                  placeholder={`新增${selectedZone}常用项`}
-                  aria-label={`新增${selectedZone}常用项`}
-                  className="field flex-1 min-w-36"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (newFridgePreset.trim()) {
-                      void addQuickFridgePick(selectedZone, newFridgePreset)
-                      setNewFridgePreset('')
-                    }
-                  }}
-                  className="btn btn-quiet btn-sm"
-                >
-                  添加
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void resetDefaultQuickFridgePicks(selectedZone)}
-                  className="btn btn-sm text-ink-muted hover:text-rim"
-                >
-                  恢复默认
-                </button>
-              </div>
-            )}
+            <QuickPickComboInput
+              value={fridgeInput}
+              onChange={setFridgeInput}
+              onSubmit={() => {
+                if (fridgeInput.trim()) {
+                  addQuickFridgeItem(fridgeInput, selectedZone)
+                  setFridgeInput('')
+                }
+              }}
+              placeholder={`放进${selectedZone}的食材`}
+              inputAriaLabel={`入库至${selectedZone}`}
+              submitLabel="入库"
+              submitAriaLabel="入库"
+              dropdownLabel={`展开${selectedZone}常用食材`}
+              panelTitle={`${selectedZone}常用食材`}
+              options={quickFridgePicks[selectedZone] || []}
+              isOptionActive={name => fridgeNameSet.has(name)}
+              onPickOption={(name) => {
+                const action = toggleQuickFridgeChip(name, selectedZone)
+                toast(action === 'added' ? `已入库：${name}` : `已消耗移除：${name}`)
+              }}
+              onAddOption={name => addQuickFridgePick(selectedZone, name)}
+              onRemoveOption={name => removeQuickFridgePick(selectedZone, name)}
+              newOptionPlaceholder={`新增${selectedZone}常用项`}
+            />
           </aside>
 
           <div className="flex flex-col gap-8 lg:col-start-1 lg:row-start-1 min-w-0">
@@ -647,7 +475,7 @@ export default function KitchenPage() {
             <div className="flex flex-col gap-3">
               {fridgeItems.length === 0 && (
                 <p className="m-0 text-sm text-ink-muted">
-                  冰箱是空的。点上面的常用食材，一下就能放进去。
+                  冰箱是空的。在上面输入或点下拉按钮快速放进去。
                 </p>
               )}
               {ZONES.map((z) => {

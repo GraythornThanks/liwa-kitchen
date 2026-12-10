@@ -38,6 +38,7 @@ interface RecipeState {
   removeRecipe: (id: string) => Promise<void>
   toggleSignature: (id: string) => Promise<void>
   addManagedTag: (tag: string) => Promise<boolean>
+  renameManagedTag: (oldTag: string, nextTag: string) => Promise<boolean>
   removeManagedTag: (tag: string) => Promise<void>
   reorderManagedTags: (nextTags: string[]) => Promise<void>
   mergeImportedData: (
@@ -210,6 +211,36 @@ export const useRecipeStore = create<RecipeState>((set, get) => ({
     const next = [...get().managedTags, clean]
     set({ managedTags: next })
     await repository.saveTags(next)
+    return true
+  },
+
+  renameManagedTag: async (oldTag: string, nextTag: string) => {
+    const clean = nextTag.trim().slice(0, 16)
+    if (!clean || clean === '全部' || clean === '招牌') return false
+    const currentTags = get().managedTags
+    if (!currentTags.includes(oldTag)) return false
+    if (clean === oldTag) return true
+    if (currentTags.includes(clean)) return false
+
+    const nextTags = currentTags.map(t => (t === oldTag ? clean : t))
+    const changedRecipes: Recipe[] = []
+    const nextRecipes = get().recipes.map((r) => {
+      if (!r.tags.includes(oldTag)) return r
+      const replaced = Array.from(new Set(r.tags.map(t => (t === oldTag ? clean : t))))
+      const updated = { ...r, tags: replaced }
+      changedRecipes.push(updated)
+      return updated
+    })
+
+    set(s => ({
+      managedTags: nextTags,
+      recipes: nextRecipes,
+      selectedFilterTags: s.selectedFilterTags.map(t => (t === oldTag ? clean : t)),
+    }))
+    await repository.saveTags(nextTags)
+    for (const r of changedRecipes) {
+      await repository.saveRecipe(r)
+    }
     return true
   },
 
