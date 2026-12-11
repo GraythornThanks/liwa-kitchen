@@ -55,8 +55,6 @@ const TOKEN_EXPIRY_CHOICES = [
 
 type SheetKey =
   | 'taboo'
-  | 'aisle'
-  | 'pantry'
   | 'backup'
   | 'import'
   | 'password'
@@ -65,8 +63,6 @@ type SheetKey =
 
 const SHEET_TITLES: Record<SheetKey, string> = {
   taboo: '好友忌口',
-  aisle: '买菜分区',
-  pantry: '常备调料',
   backup: '备份与导出',
   import: '导入备份',
   password: '修改密码',
@@ -108,15 +104,7 @@ export default function ManagePage() {
   const pantryStaples = useKitchenStore(s => s.pantryStaples)
   const quickMiscItems = useKitchenStore(s => s.quickMiscItems)
   const quickFridgePicks = useKitchenStore(s => s.quickFridgePicks)
-  const aisleCategories = useKitchenStore(s => s.aisleCategories)
-  const ingredientZoneMap = useKitchenStore(s => s.ingredientZoneMap)
   const buildInviteUrl = useKitchenStore(s => s.buildInviteUrl)
-  const addPantryStaple = useKitchenStore(s => s.addPantryStaple)
-  const removePantryStaple = useKitchenStore(s => s.removePantryStaple)
-  const addAisleCategory = useKitchenStore(s => s.addAisleCategory)
-  const removeAisleCategory = useKitchenStore(s => s.removeAisleCategory)
-  const setIngredientZone = useKitchenStore(s => s.setIngredientZone)
-  const removeIngredientZone = useKitchenStore(s => s.removeIngredientZone)
 
   // Account & password states
   const [currentPassword, setCurrentPassword] = useState('')
@@ -140,11 +128,6 @@ export default function ManagePage() {
   // Kitchen config states
   const [tabooPerson, setTabooPerson] = useState('')
   const [tabooContent, setTabooContent] = useState('')
-  const [newStaple, setNewStaple] = useState('')
-  const [newAisle, setNewAisle] = useState('')
-  const [showZoneBindForm, setShowZoneBindForm] = useState(false)
-  const [zoneIngName, setZoneIngName] = useState('')
-  const [zoneTarget, setZoneTarget] = useState(aisleCategories[0] || '蔬果区')
 
   const [sheet, setSheet] = useState<SheetKey | null>(null)
   const [importJsonText, setImportJsonText] = useState('')
@@ -287,7 +270,6 @@ export default function ManagePage() {
     toast(`合并完成：新增 ${res.added} 道，更新 ${res.updated} 道`, 'success')
   }
 
-  const zoneEntries = Object.entries(ingredientZoneMap)
   const openSheet = (key: SheetKey) => setSheet(key)
 
   const renderSheetBody = (key: SheetKey): ReactNode => {
@@ -352,175 +334,6 @@ export default function ManagePage() {
               </ul>
             ) : (
               <p className="text-sm text-ink-muted m-0 mt-4">还没有忌口记录</p>
-            )}
-          </>
-        )
-
-      case 'aisle':
-        return (
-          <>
-            <div className="flex flex-wrap gap-1.5">
-              {aisleCategories.map(cat => (
-                <RemovableToken
-                  key={cat}
-                  label={cat}
-                  removeLabel={`删除分区 ${cat}`}
-                  onRemove={aisleCategories.length > 1 ? () => void removeAisleCategory(cat) : undefined}
-                />
-              ))}
-            </div>
-
-            <form
-              onSubmit={(e) => {
-                e.preventDefault()
-                if (newAisle.trim()) {
-                  void addAisleCategory(newAisle)
-                  setNewAisle('')
-                }
-              }}
-              className="flex gap-2 mt-3"
-            >
-              <input
-                type="text"
-                value={newAisle}
-                onChange={e => setNewAisle(e.target.value)}
-                placeholder="新分区名，如：冻品区"
-                aria-label="新分区名"
-                className="field flex-1 min-w-0"
-              />
-              <button type="submit" aria-label="添加分区" className="btn btn-quiet !px-3 shrink-0">
-                <Plus className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </form>
-
-            <div className="mt-5 pt-3.5 border-t border-line">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-bold text-ink tabular-nums">
-                  指定食材分区{zoneEntries.length > 0 ? `（${zoneEntries.length}）` : ''}
-                </span>
-                <button
-                  type="button"
-                  aria-expanded={showZoneBindForm}
-                  onClick={() => setShowZoneBindForm(v => !v)}
-                  className="btn btn-sm btn-quiet"
-                >
-                  {showZoneBindForm ? (
-                    <>
-                      <X className="w-3.5 h-3.5" aria-hidden="true" />
-                      收起
-                    </>
-                  ) : (
-                    <>
-                      <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                      指定
-                    </>
-                  )}
-                </button>
-              </div>
-
-              {showZoneBindForm && (
-                <form
-                  onSubmit={async (e) => {
-                    e.preventDefault()
-                    if (!zoneIngName.trim()) return
-                    await setIngredientZone(zoneIngName, zoneTarget)
-                    setZoneIngName('')
-                    toast('已指定食材分区', 'success')
-                  }}
-                  className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-2 mt-3"
-                >
-                  <input
-                    type="text"
-                    value={zoneIngName}
-                    onChange={e => setZoneIngName(e.target.value)}
-                    placeholder="食材名"
-                    aria-label="食材名"
-                    className="field"
-                  />
-                  <select
-                    value={zoneTarget}
-                    onChange={e => setZoneTarget(e.target.value)}
-                    aria-label="选择目标分区"
-                    className="field !w-auto"
-                  >
-                    {aisleCategories.map(c => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                  <button type="submit" className="btn btn-quiet !px-3">
-                    保存
-                  </button>
-                </form>
-              )}
-
-              {zoneEntries.length > 0 && (
-                <ul className="list-none m-0 mt-2.5 p-0 border-t border-line">
-                  {zoneEntries.map(([ing, zone]) => (
-                    <li key={ing} className="flex items-center gap-3 py-1 border-b border-line last:border-b-0">
-                      <span className="flex-1 min-w-0 text-sm font-semibold text-ink truncate">{ing}</span>
-                      <span className="text-xs text-ink-muted shrink-0">{zone}</span>
-                      <button
-                        type="button"
-                        onClick={() => void removeIngredientZone(ing)}
-                        aria-label={`解除 ${ing} 分区绑定`}
-                        className="icon-btn shrink-0 text-ink-muted hover:!text-chili"
-                      >
-                        <X className="w-[18px] h-[18px]" aria-hidden="true" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          </>
-        )
-
-      case 'pantry':
-        return (
-          <>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault()
-                if (newStaple.trim()) {
-                  void addPantryStaple(newStaple)
-                  setNewStaple('')
-                }
-              }}
-              className="flex gap-2 mb-3.5"
-            >
-              <input
-                type="text"
-                value={newStaple}
-                onChange={e => setNewStaple(e.target.value)}
-                placeholder="调料名，如：花椒"
-                aria-label="新常备调料"
-                className="field flex-1 min-w-0"
-              />
-              <button type="submit" aria-label="添加常备调料" className="btn btn-quiet !px-3 shrink-0">
-                <Plus className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </form>
-
-            {pantryStaples.length > 0 ? (
-              <div className="shelf">
-                {pantryStaples.map(s => (
-                  <span key={s} className="shelf-item inline-flex items-center gap-0.5 !pr-0.5">
-                    <span>{s}</span>
-                    <button
-                      type="button"
-                      onClick={() => void removePantryStaple(s)}
-                      aria-label={`移除常备 ${s}`}
-                      className="relative inline-flex items-center justify-center w-6 h-6 min-h-0 rounded-full text-amber-shelf hover:text-chili hover:bg-chili-tint cursor-pointer after:absolute after:-inset-2.5 after:content-['']"
-                    >
-                      <X className="w-3.5 h-3.5" aria-hidden="true" />
-                    </button>
-                  </span>
-                ))}
-              </div>
-            ) : (
-              <p className="text-sm text-ink-muted m-0">调料架是空的</p>
             )}
           </>
         )
@@ -945,16 +758,6 @@ export default function ManagePage() {
             onClick={() => openSheet('taboo')}
           />
           <SettingsRow
-            title="买菜分区"
-            summary={`${aisleCategories.length} 个`}
-            onClick={() => openSheet('aisle')}
-          />
-          <SettingsRow
-            title="常备调料"
-            summary={`${pantryStaples.length} 样`}
-            onClick={() => openSheet('pantry')}
-          />
-          <SettingsRow
             title="备份与导出"
             summary={`${recipes.length} 道菜`}
             onClick={() => openSheet('backup')}
@@ -1344,35 +1147,5 @@ function SheetAction({
       <span className="text-rim shrink-0" aria-hidden="true">{icon}</span>
       {label}
     </button>
-  )
-}
-
-function RemovableToken({
-  label,
-  removeLabel,
-  onRemove,
-}: {
-  label: string
-  removeLabel: string
-  onRemove?: () => void
-}) {
-  return (
-    <span
-      className={`inline-flex items-center gap-0.5 h-9 rounded-full bg-surface-subtle border border-line text-sm font-medium text-ink ${
-        onRemove ? 'pl-3.5 pr-1' : 'px-3.5'
-      }`}
-    >
-      <span>{label}</span>
-      {onRemove && (
-        <button
-          type="button"
-          onClick={onRemove}
-          aria-label={removeLabel}
-          className="relative inline-flex items-center justify-center w-7 h-7 min-h-0 rounded-full text-ink-muted hover:text-chili hover:bg-chili-tint cursor-pointer after:absolute after:-inset-2 after:content-['']"
-        >
-          <X className="w-3.5 h-3.5" aria-hidden="true" />
-        </button>
-      )}
-    </span>
   )
 }
