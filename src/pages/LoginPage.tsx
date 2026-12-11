@@ -116,7 +116,7 @@ export default function LoginPage() {
         <header className="mb-6">
           <div className="flex items-center gap-2.5">
             <img src="/icon.svg" alt="" width={34} height={34} className="w-8 h-8 rounded-lg" />
-            <h1 className="font-display text-[2.125rem] leading-none text-rim m-0">李娃厨房</h1>
+            <h1 className="font-display text-[2.125rem] leading-none text-rim m-0">李娃私厨</h1>
           </div>
         </header>
 

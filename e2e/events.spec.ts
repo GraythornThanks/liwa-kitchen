@@ -152,7 +152,7 @@ async function attachCloudMock(page: Page) {
 
 async function gotoEvents(page: Page) {
   await page.goto('/events')
-  await expect(page.getByRole('heading', { name: '饭局', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '聚餐', level: 1 })).toBeVisible()
 }
 
 // 页面里还有隐藏 dialog 中的 span[aria-live]，toast 容器是唯一 div
@@ -160,8 +160,8 @@ function toastHost(page: Page) {
   return page.locator('div[aria-live="polite"]')
 }
 
-test.describe('/events 饭局页功能验收', () => {
-  test('页面加载：活动饭局信息、菜单列表与忌口提示', async ({ page }) => {
+test.describe('/events 聚餐页功能验收', () => {
+  test('页面加载：活动聚餐信息、菜单列表与忌口提示', async ({ page }) => {
     await attachCloudMock(page)
     await gotoEvents(page)
 
@@ -280,7 +280,7 @@ test.describe('/events 饭局页功能验收', () => {
     await expect(page).toHaveURL(/\/events\/match/)
   })
 
-  test('生成买菜清单：按本场饭局聚合并跳转厨房页', async ({ page }) => {
+  test('生成买菜清单：按本场聚餐聚合并跳转厨房页', async ({ page }) => {
     await attachCloudMock(page)
     await gotoEvents(page)
 
@@ -300,20 +300,20 @@ test.describe('/events 饭局页功能验收', () => {
     await expect(page.getByText('菜单还是空的')).toBeVisible()
 
     await page.getByRole('button', { name: '生成买菜清单' }).click()
-    await expect(toastHost(page)).toContainText('先给饭局点几道菜')
+    await expect(toastHost(page)).toContainText('先给聚餐点几道菜')
     await expect(page).not.toHaveURL(/\/kitchen/)
   })
 
-  test('新建饭局：空标题校验、人数边界与创建成功', async ({ page }) => {
+  test('新建聚餐：空标题校验、人数边界与创建成功', async ({ page }) => {
     await attachCloudMock(page)
     await gotoEvents(page)
 
     // 空标题校验
-    await page.getByRole('button', { name: '新饭局', exact: true }).first().click()
+    await page.getByRole('button', { name: '新聚餐', exact: true }).first().click()
     const dialog = page.getByRole('dialog')
-    await expect(dialog.getByRole('heading', { name: '新饭局' })).toBeVisible()
-    await dialog.getByRole('button', { name: '新建饭局' }).click()
-    await expect(toastHost(page)).toContainText('给饭局起个名字')
+    await expect(dialog.getByRole('heading', { name: '新聚餐' })).toBeVisible()
+    await dialog.getByRole('button', { name: '新建聚餐' }).click()
+    await expect(toastHost(page)).toContainText('给聚餐起个名字')
     await expect(dialog).toBeVisible()
 
     // 人数默认 4，可加到 5、减到下限 1
@@ -325,23 +325,23 @@ test.describe('/events 饭局页功能验收', () => {
     await expect(guestsBox).toHaveText('1')
 
     // 填写标题并创建
-    await dialog.getByRole('textbox', { name: '饭局名称' }).fill('老友火锅夜')
-    await dialog.getByRole('button', { name: '新建饭局' }).click()
+    await dialog.getByRole('textbox', { name: '聚餐名称' }).fill('老友火锅夜')
+    await dialog.getByRole('button', { name: '新建聚餐' }).click()
     await expect(dialog).not.toBeVisible()
-    await expect(toastHost(page)).toContainText('饭局已新建')
+    await expect(toastHost(page)).toContainText('聚餐已新建')
 
-    // 新饭局成为当前活动饭局，显示切换 chips
+    // 新聚餐成为当前活动聚餐，显示切换 chips
     await expect(page.getByRole('heading', { name: '老友火锅夜', level: 2 })).toBeVisible()
     await expect(page.getByText('菜单还是空的')).toBeVisible()
-    const chipGroup = page.getByRole('group', { name: '切换饭局' })
+    const chipGroup = page.getByRole('group', { name: '切换聚餐' })
     await expect(chipGroup.getByRole('button', { name: /老友火锅夜/ })).toHaveAttribute('aria-pressed', 'true')
     await expect(chipGroup.getByRole('button', { name: /周末小聚/ })).toHaveAttribute('aria-pressed', 'false')
     await expect(chipGroup.getByRole('button', { name: /老友重逢/ })).toHaveCount(0) // 已归档不进 chips
   })
 
-  test('切换饭局：chips 点击后主卡片随之切换', async ({ page }) => {
+  test('切换聚餐：chips 点击后主卡片随之切换', async ({ page }) => {
     const { state } = await attachCloudMock(page)
-    // 预置第二个进行中的饭局
+    // 预置第二个进行中的聚餐
     state.events.unshift({
       id: 'evt-hotpot',
       eventType: 'gathering',
@@ -354,14 +354,14 @@ test.describe('/events 饭局页功能验收', () => {
     })
 
     await gotoEvents(page)
-    // activeEventId 仍指向周末小聚，但 chips 已列出两场进行中饭局
+    // activeEventId 仍指向周末小聚，但 chips 已列出两场进行中聚餐
     await expect(page.getByRole('heading', { name: '周末小聚', level: 2 })).toBeVisible()
 
-    const chipGroup = page.getByRole('group', { name: '切换饭局' })
+    const chipGroup = page.getByRole('group', { name: '切换聚餐' })
     await expect(chipGroup.getByRole('button', { name: /周末小聚/ })).toHaveAttribute('aria-pressed', 'true')
     await expect(chipGroup.getByRole('button', { name: /老友火锅夜/ })).toHaveAttribute('aria-pressed', 'false')
 
-    // 点击另一个饭局的 chip，主卡片随之切换
+    // 点击另一个聚餐的 chip，主卡片随之切换
     await chipGroup.getByRole('button', { name: /老友火锅夜/ }).click()
     await expect(page.getByRole('heading', { name: '老友火锅夜', level: 2 })).toBeVisible()
     await expect(page.getByText('菜单还是空的')).toBeVisible()
@@ -393,7 +393,7 @@ test.describe('/events 饭局页功能验收', () => {
     await expect(page.getByRole('button', { name: '去选菜' })).toBeEnabled()
   })
 
-  test('归档：进入「办过的饭局」列表且不可编辑', async ({ page }) => {
+  test('归档：进入「办过的聚餐」列表且不可编辑', async ({ page }) => {
     await attachCloudMock(page)
     await gotoEvents(page)
 
@@ -403,10 +403,10 @@ test.describe('/events 饭局页功能验收', () => {
     // 操作按钮收敛：只剩删除
     await expect(page.getByRole('button', { name: '截单' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: '归档' })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: '删除饭局' })).toBeVisible()
+    await expect(page.getByRole('button', { name: '删除聚餐' })).toBeVisible()
 
-    // 归档列表出现当前饭局
-    const archive = page.getByRole('region', { name: '办过的饭局' })
+    // 归档列表出现当前聚餐
+    const archive = page.getByRole('region', { name: '办过的聚餐' })
     await expect(archive.getByText('周末小聚')).toBeVisible()
     await expect(archive.getByText(/12月12日/)).toBeVisible()
     await expect(archive.getByRole('button', { name: '再办一次' })).toHaveCount(2)
@@ -416,14 +416,14 @@ test.describe('/events 饭局页功能验收', () => {
     await expect(line.getByRole('button', { name: '加备注' })).toHaveCount(0)
   })
 
-  test('再办一次：复刻归档饭局为新的进行中饭局', async ({ page }) => {
+  test('再办一次：复刻归档聚餐为新的进行中聚餐', async ({ page }) => {
     await attachCloudMock(page)
     await gotoEvents(page)
 
-    const archive = page.getByRole('region', { name: '办过的饭局' })
+    const archive = page.getByRole('region', { name: '办过的聚餐' })
     await archive.getByRole('button', { name: '再办一次' }).click()
 
-    await expect(toastHost(page)).toContainText('已按这桌菜新建饭局')
+    await expect(toastHost(page)).toContainText('已按这桌菜新建聚餐')
     await expect(page.getByRole('heading', { name: '老友重逢（复刻）', level: 2 })).toBeVisible()
     await expect(page.getByText('点菜中', { exact: true })).toBeVisible()
 
@@ -432,40 +432,40 @@ test.describe('/events 饭局页功能验收', () => {
     await expect(page.getByText('1 道', { exact: true })).toBeVisible()
   })
 
-  test('删除饭局：确认弹窗可取消，确认后回落到其余饭局', async ({ page }) => {
+  test('删除聚餐：确认弹窗可取消，确认后回落到其余聚餐', async ({ page }) => {
     await attachCloudMock(page)
     await gotoEvents(page)
 
     // 打开确认弹窗后取消
-    await page.getByRole('button', { name: '删除饭局' }).click()
+    await page.getByRole('button', { name: '删除聚餐' }).click()
     const dialog = page.getByRole('dialog')
-    await expect(dialog.getByRole('heading', { name: '删除这场饭局？' })).toBeVisible()
+    await expect(dialog.getByRole('heading', { name: '删除这场聚餐？' })).toBeVisible()
     await dialog.getByRole('button', { name: '取消' }).click()
     await expect(dialog).not.toBeVisible()
     await expect(page.getByRole('heading', { name: '周末小聚', level: 2 })).toBeVisible()
 
-    // 确认删除当前饭局，回落到下一个饭局（已归档的「老友重逢」）
-    await page.getByRole('button', { name: '删除饭局' }).click()
-    await dialog.getByRole('button', { name: '删除饭局' }).click()
-    await expect(toastHost(page)).toContainText('饭局已删除')
+    // 确认删除当前聚餐，回落到下一个聚餐（已归档的「老友重逢」）
+    await page.getByRole('button', { name: '删除聚餐' }).click()
+    await dialog.getByRole('button', { name: '删除聚餐' }).click()
+    await expect(toastHost(page)).toContainText('聚餐已删除')
     await expect(page.getByRole('heading', { name: '老友重逢', level: 2 })).toBeVisible()
   })
 
-  test('删除全部饭局后显示空状态引导', async ({ page }) => {
+  test('删除全部聚餐后显示空状态引导', async ({ page }) => {
     await attachCloudMock(page)
     await gotoEvents(page)
 
-    // 删除当前活动饭局（周末小聚）
-    await page.getByRole('button', { name: '删除饭局' }).click()
-    await page.getByRole('dialog').getByRole('button', { name: '删除饭局' }).click()
+    // 删除当前活动聚餐（周末小聚）
+    await page.getByRole('button', { name: '删除聚餐' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: '删除聚餐' }).click()
     await expect(page.getByRole('heading', { name: '老友重逢', level: 2 })).toBeVisible()
 
-    // 删除最后一个饭局 → 空状态
-    await page.getByRole('button', { name: '删除饭局' }).click()
-    await page.getByRole('dialog').getByRole('button', { name: '删除饭局' }).click()
-    await expect(page.getByText('还没有饭局')).toBeVisible()
+    // 删除最后一个聚餐 → 空状态
+    await page.getByRole('button', { name: '删除聚餐' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: '删除聚餐' }).click()
+    await expect(page.getByText('还没有聚餐')).toBeVisible()
     await expect(page.getByText('建一场周末小聚，把链接发到群里，大家一起点菜。')).toBeVisible()
-    await expect(page.getByRole('button', { name: '新饭局', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: '新聚餐', exact: true })).toBeVisible()
   })
 
   test('刷新按钮：重新拉取云端并提示', async ({ page }) => {
@@ -473,17 +473,17 @@ test.describe('/events 饭局页功能验收', () => {
     await gotoEvents(page)
     const before = calls.pullAll
 
-    await page.getByRole('button', { name: '刷新饭局' }).click()
+    await page.getByRole('button', { name: '刷新聚餐' }).click()
     await expect(toastHost(page)).toContainText('已拉取朋友们的最新点菜')
     expect(calls.pullAll).toBeGreaterThan(before)
   })
 
-  test('新建饭局日期选择：禁用过去日期且选完日期不误关外层弹窗', async ({ page }) => {
+  test('新建聚餐日期选择：禁用过去日期且选完日期不误关外层弹窗', async ({ page }) => {
     await attachCloudMock(page)
     await gotoEvents(page)
 
-    await page.getByRole('button', { name: '新饭局', exact: true }).first().click()
-    const createDialog = page.getByRole('dialog', { name: '新饭局' })
+    await page.getByRole('button', { name: '新聚餐', exact: true }).first().click()
+    const createDialog = page.getByRole('dialog', { name: '新聚餐' })
     await expect(createDialog).toBeVisible()
 
     // 打开嵌套日历弹窗
@@ -498,7 +498,7 @@ test.describe('/events 饭局页功能验收', () => {
       await expect(dateDialog.getByRole('button', { name: '1', exact: true })).toBeDisabled()
     }
 
-    // 点选「本周末」后日历关闭，外层「新饭局」弹窗保持打开
+    // 点选「本周末」后日历关闭，外层「新聚餐」弹窗保持打开
     await dateDialog.getByRole('button', { name: '本周末' }).click()
     await expect(dateDialog).not.toBeVisible()
     await expect(createDialog).toBeVisible()

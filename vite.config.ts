@@ -28,8 +28,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192.png', 'pwa-512.png'],
       manifest: {
-        name: '李娃厨房',
-        short_name: '李娃厨房',
+        name: '李娃私厨',
+        short_name: '李娃私厨',
         description: '私房菜本、备菜分碗跟做与好友聚餐点菜助手',
         theme_color: '#1F4C9A',
         background_color: '#E9EDE6',

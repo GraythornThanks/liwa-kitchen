@@ -1,7 +1,7 @@
 [project]
 name = "liwa-kitchen-api"
 version = "2.0.0"
-description = "FastAPI + SQLite RESTful backend for 李娃厨房 (liwa-kitchen)"
+description = "FastAPI + SQLite RESTful backend for 李娃私厨 (liwa-kitchen)"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115.0",

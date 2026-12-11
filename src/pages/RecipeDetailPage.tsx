@@ -72,10 +72,10 @@ export default function RecipeDetailPage() {
     }
     const status = await addDishToEvent(recipe.id, role === 'owner' ? '主理人' : '我')
     if (status === 'locked') {
-      toast('当前饭局已截单', 'error')
+      toast('当前聚餐已截单', 'error')
       return
     }
-    toast(`已加入「${activeEvent?.title || '本场饭局'}」`, 'success')
+    toast(`已加入「${activeEvent?.title || '本场聚餐'}」`, 'success')
   }
 
   const handleDelete = async () => {
@@ -290,7 +290,7 @@ export default function RecipeDetailPage() {
                   ) : (
                     <UtensilsCrossed className="w-4 h-4" aria-hidden="true" />
                   )}
-                  <span>{isOrdered ? '已点，去看饭局' : '加入饭局'}</span>
+                  <span>{isOrdered ? '已点，去看聚餐' : '加入聚餐'}</span>
                 </button>
               )}
               {recipe.steps.length > 0 && (

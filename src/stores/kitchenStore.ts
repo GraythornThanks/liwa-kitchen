@@ -298,7 +298,7 @@ export const useKitchenStore = create<KitchenState>((set, get) => ({
       return `${idx + 1}. ${r?.title || d.recipeId}${portionText} - ${d.orderedBy}${noteText}`
     })
     return [
-      `🍽️ 李娃厨房邀你点菜｜${evt.title}（${evt.mealDate}）`,
+      `🍽️ 李娃私厨邀你点菜｜${evt.title}（${evt.mealDate}）`,
       dishLines.length > 0 ? `当前已点：\n${dishLines.join('\n')}` : '菜单虚位以待，快来点你想吃的菜！',
       `👇 点开链接直接选菜/附议/填忌口：`,
       url,
@@ -309,7 +309,7 @@ export const useKitchenStore = create<KitchenState>((set, get) => ({
     const groups = get().getGroupedShopping()
     if (groups.length === 0) return '购物清单为空'
     const evt = get().getActiveEvent()
-    const header = evt ? `🛒 李娃厨房买菜清单（${evt.title}）` : '🛒 李娃厨房买菜清单'
+    const header = evt ? `🛒 李娃私厨买菜清单（${evt.title}）` : '🛒 李娃私厨买菜清单'
     const body = groups.map(g => {
       const lines = g.items.map(
         i => `${i.checked ? '✅' : '⬜'} ${i.standardName} ${i.displayAmount}${i.inFridgeHint ? `（${i.inFridgeHint}）` : ''}`,
@@ -393,7 +393,7 @@ export const useKitchenStore = create<KitchenState>((set, get) => ({
   addDishToEvent: async (recipeId, orderedBy = '主理人', note) => {
     let evt = get().getActiveEvent()
     if (!evt) {
-      evt = await get().createEvent({ title: '本场饭局' })
+      evt = await get().createEvent({ title: '本场聚餐' })
     }
     if (evt.status !== 'open') return 'locked'
     if (evt.orderedDishes.some(d => d.recipeId === recipeId)) return 'exists'
@@ -413,7 +413,7 @@ export const useKitchenStore = create<KitchenState>((set, get) => ({
   toggleDishInActiveEvent: async (recipeId, orderedBy = '主理人') => {
     let evt = get().getActiveEvent()
     if (!evt) {
-      evt = await get().createEvent({ title: '本场饭局' })
+      evt = await get().createEvent({ title: '本场聚餐' })
     }
     if (evt.status !== 'open') return 'locked'
     const exists = evt.orderedDishes.some(d => d.recipeId === recipeId)

@@ -80,13 +80,13 @@ export default function EventsPage() {
 
   const handleCreate = async () => {
     if (!newTitle.trim()) {
-      toast('给饭局起个名字', 'error')
+      toast('给聚餐起个名字', 'error')
       return
     }
     await createEvent({ title: newTitle, mealDate: newDate, headcount: newGuests })
     setNewTitle('')
     setCreateOpen(false)
-    toast('饭局已新建，把点菜链接发到群里吧', 'success')
+    toast('聚餐已新建，把点菜链接发到群里吧', 'success')
   }
 
   const handleCopyInviteLink = async () => {
@@ -103,11 +103,11 @@ export default function EventsPage() {
 
   const handleGenerateShopping = () => {
     if (!activeEvent || activeEvent.orderedDishes.length === 0) {
-      toast('先给饭局点几道菜')
+      toast('先给聚餐点几道菜')
       return
     }
     rebuildShoppingFromEvent(activeEvent.id)
-    toast('已按本场饭局生成买菜清单', 'success')
+    toast('已按本场聚餐生成买菜清单', 'success')
     navigate('/kitchen')
   }
 
@@ -116,12 +116,12 @@ export default function EventsPage() {
   return (
     <AppShell>
       <header className="flex items-center justify-between gap-2 pt-1 mb-4">
-        <h1 className="font-display text-[2rem] leading-none text-rim m-0 lg:text-[2.25rem]">饭局</h1>
+        <h1 className="font-display text-[2rem] leading-none text-rim m-0 lg:text-[2.25rem]">聚餐</h1>
         <div className="flex items-center gap-0.5">
           <button
             type="button"
             onClick={() => void refreshFromCloud().then(() => toast('已拉取朋友们的最新点菜'))}
-            aria-label="刷新饭局"
+            aria-label="刷新聚餐"
             className="icon-btn"
           >
             <RefreshCw className="w-5 h-5" aria-hidden="true" />
@@ -129,14 +129,14 @@ export default function EventsPage() {
           {activeEvent && (
             <button type="button" onClick={() => setCreateOpen(true)} className="btn btn-primary ml-1.5">
               <Plus className="w-4 h-4" aria-hidden="true" />
-              <span>新饭局</span>
+              <span>新聚餐</span>
             </button>
           )}
         </div>
       </header>
 
       {ongoingEvents.length > 1 && (
-        <div role="group" aria-label="切换饭局" className="flex gap-1.5 overflow-x-auto no-scrollbar mb-3 -mx-4 px-4 sm:mx-0 sm:px-0">
+        <div role="group" aria-label="切换聚餐" className="flex gap-1.5 overflow-x-auto no-scrollbar mb-3 -mx-4 px-4 sm:mx-0 sm:px-0">
           {ongoingEvents.map(evt => (
             <button
               key={evt.id}
@@ -155,13 +155,13 @@ export default function EventsPage() {
       {!activeEvent ? (
         <div className="min-h-[calc(100dvh-16rem)] flex flex-col items-center justify-center pb-12 text-center">
           <CalendarHeart className="w-11 h-11 text-rim/30 mb-3" aria-hidden="true" />
-          <p className="font-display text-2xl text-ink m-0">还没有饭局</p>
+          <p className="font-display text-2xl text-ink m-0">还没有聚餐</p>
           <p className="text-sm text-ink-muted mt-2 mb-5 max-w-sm">
             建一场周末小聚，把链接发到群里，大家一起点菜。
           </p>
           <button type="button" onClick={() => setCreateOpen(true)} className="btn btn-primary">
             <Plus className="w-4 h-4" aria-hidden="true" />
-            <span>新饭局</span>
+            <span>新聚餐</span>
           </button>
         </div>
       ) : (
@@ -350,7 +350,7 @@ export default function EventsPage() {
                 className="btn btn-sm !px-3 text-chili ml-auto"
               >
                 <Trash2 className="w-4 h-4" aria-hidden="true" />
-                删除饭局
+                删除聚餐
               </button>
             </footer>
           </article>
@@ -392,7 +392,7 @@ export default function EventsPage() {
             {archivedEvents.length > 0 && (
               <section aria-labelledby="archive-heading">
                 <h2 id="archive-heading" className="text-base font-bold text-ink m-0 mb-1 tabular-nums">
-                  办过的饭局
+                  办过的聚餐
                 </h2>
                 <ul className="list-none m-0 p-0">
                   {archivedEvents.map(evt => (
@@ -409,7 +409,7 @@ export default function EventsPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => void cloneEventAsNew(evt.id).then(() => toast('已按这桌菜新建饭局', 'success'))}
+                        onClick={() => void cloneEventAsNew(evt.id).then(() => toast('已按这桌菜新建聚餐', 'success'))}
                         className="btn btn-sm btn-quiet shrink-0"
                       >
                         再办一次
@@ -425,7 +425,7 @@ export default function EventsPage() {
 
       <ModalDialog
         open={Boolean(confirmDeleteId)}
-        title="删除这场饭局？"
+        title="删除这场聚餐？"
         onClose={() => setConfirmDeleteId(null)}
         maxWidthClass="max-w-sm"
       >
@@ -440,11 +440,11 @@ export default function EventsPage() {
               onClick={() => {
                 if (confirmDeleteId) void deleteEvent(confirmDeleteId)
                 setConfirmDeleteId(null)
-                toast('饭局已删除')
+                toast('聚餐已删除')
               }}
               className="btn btn-danger"
             >
-              删除饭局
+              删除聚餐
             </button>
           </div>
         </div>
@@ -453,7 +453,7 @@ export default function EventsPage() {
       {/* Create Event Modal */}
       <ModalDialog
         open={createOpen}
-        title="新饭局"
+        title="新聚餐"
         onClose={() => setCreateOpen(false)}
         maxWidthClass="max-w-sm"
       >
@@ -470,7 +470,7 @@ export default function EventsPage() {
             value={newTitle}
             onChange={e => setNewTitle(e.target.value)}
             placeholder="比如：周六老同学小聚"
-            aria-label="饭局名称"
+            aria-label="聚餐名称"
             autoFocus
             className="field"
           />
@@ -500,7 +500,7 @@ export default function EventsPage() {
           </div>
 
           <button type="submit" className="btn btn-primary w-full">
-            新建饭局
+            新建聚餐
           </button>
         </form>
       </ModalDialog>

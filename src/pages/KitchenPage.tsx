@@ -237,7 +237,7 @@ export default function KitchenPage() {
                   className="btn btn-quiet btn-sm"
                 >
                   <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>从饭局重算</span>
+                  <span>从聚餐重算</span>
                 </button>
               )}
               <button
@@ -260,7 +260,7 @@ export default function KitchenPage() {
               <div className="min-h-[calc(100dvh-21rem)] lg:min-h-[calc(100dvh-14rem)] px-6 pb-10 text-center flex flex-col items-center justify-center">
                 <ShoppingBasket className="w-10 h-10 text-rim/30 mb-3" aria-hidden="true" />
                 <p className="font-display text-2xl text-ink m-0">清单是空的</p>
-                <p className="m-0 mt-2 max-w-xs text-sm text-ink-muted">在上面随手添一样，或者按饭局点的菜一键算好。</p>
+                <p className="m-0 mt-2 max-w-xs text-sm text-ink-muted">在上面随手添一样，或者按聚餐点的菜一键算好。</p>
                 {activeEvent && (
                   <button
                     type="button"
@@ -270,7 +270,7 @@ export default function KitchenPage() {
                     }}
                     className="btn btn-primary mt-5"
                   >
-                    按饭局算清单
+                    按聚餐算清单
                   </button>
                 )}
               </div>

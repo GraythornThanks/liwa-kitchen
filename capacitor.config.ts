@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli'
 
 const config: CapacitorConfig = {
   appId: 'com.liwakitchen.app',
-  appName: '李娃厨房',
+  appName: '李娃私厨',
   webDir: 'dist',
   server: {
     androidScheme: 'http',

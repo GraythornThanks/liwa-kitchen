@@ -51,7 +51,7 @@ function RequireAuth() {
     return (
       <div className="min-h-dvh bg-canvas text-ink flex flex-col items-center justify-center px-4">
         <ToastHost />
-        <p className="font-display text-[2rem] leading-none text-rim m-0">李娃厨房</p>
+        <p className="font-display text-[2rem] leading-none text-rim m-0">李娃私厨</p>
         <p className="text-sm text-ink-muted mt-2 mb-0" role="status" aria-live="polite">
           正在验证登录状态…
         </p>

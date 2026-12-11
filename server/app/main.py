@@ -23,7 +23,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         db.close()
 
     app = FastAPI(
-        title="李娃厨房 API",
+        title="李娃私厨 API",
         version="2.0.0",
         docs_url="/api/docs",
         redoc_url="/api/redoc",

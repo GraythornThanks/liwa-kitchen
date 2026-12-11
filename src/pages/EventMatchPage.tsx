@@ -45,7 +45,7 @@ export default function EventMatchPage() {
         <header className="flex items-end justify-between gap-4 mb-4">
           <div className="min-w-0">
             <h1 className="font-display text-[2rem] leading-none text-rim m-0 lg:text-[2.25rem]">选菜</h1>
-            <p className="text-sm text-ink-muted mt-2 mb-0 truncate">给「{activeEvent?.title || '饭局'}」加菜</p>
+            <p className="text-sm text-ink-muted mt-2 mb-0 truncate">给「{activeEvent?.title || '聚餐'}」加菜</p>
           </div>
           <div className="shrink-0 text-right leading-none">
             <span className="text-sm text-ink-muted">已选</span>
@@ -140,10 +140,10 @@ export default function EventMatchPage() {
                     type="button"
                     onClick={async () => {
                       const status = await toggleDishInActiveEvent(r.id, '主理人')
-                      if (status === 'locked') toast('这个饭局已截单，不能再改菜', 'error')
+                      if (status === 'locked') toast('这个聚餐已截单，不能再改菜', 'error')
                     }}
                     aria-pressed={selected}
-                    aria-label={selected ? `从饭局移出 ${r.title}` : `点 ${r.title}`}
+                    aria-label={selected ? `从聚餐移出 ${r.title}` : `点 ${r.title}`}
                     className={`shrink-0 inline-flex items-center justify-center gap-1 h-9 min-h-0 px-3.5 rounded-full text-[0.8125rem] font-bold cursor-pointer border-[1.5px] transition-colors ${
                       selected
                         ? 'bg-glaze border-glaze text-white'
@@ -167,7 +167,7 @@ export default function EventMatchPage() {
       <div className="fixed bottom-0 left-0 right-0 z-30 bg-surface/95 backdrop-blur-md border-t border-line safe-bottom-bar">
         <div className="max-w-lg mx-auto px-3 py-2">
           <button type="button" onClick={() => navigate('/events')} className="btn btn-primary w-full !min-h-12 tabular-nums">
-            选好了，回饭局（{orderedSet.size} 道）
+            选好了，回聚餐（{orderedSet.size} 道）
           </button>
         </div>
       </div>

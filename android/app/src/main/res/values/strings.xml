@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">李娃厨房</string>
-    <string name="title_activity_main">李娃厨房</string>
+    <string name="app_name">李娃私厨</string>
+    <string name="title_activity_main">李娃私厨</string>
     <string name="package_name">com.liwakitchen.app</string>
     <string name="custom_url_scheme">com.liwakitchen.app</string>
 </resources>

@@ -72,10 +72,10 @@ export default function RecipesPage() {
   const handleQuickOrder = async (recipeId: string, title: string) => {
     const status = await toggleDishInActiveEvent(recipeId, '主理人')
     if (status === 'locked') {
-      toast('当前饭局已截单锁定', 'error')
+      toast('当前聚餐已截单锁定', 'error')
       return
     }
-    toast(status === 'added' ? `已加入饭局：${title}` : `已移出饭局：${title}`, 'success')
+    toast(status === 'added' ? `已加入聚餐：${title}` : `已移出聚餐：${title}`, 'success')
   }
 
   const noFilter = !onlySignature && selectedFilterTags.length === 0
@@ -86,7 +86,7 @@ export default function RecipesPage() {
       {/* Masthead */}
       <header className="flex items-center justify-between gap-2 pt-1 mb-3">
         <h1 className="font-display text-[1.75rem] min-[360px]:text-[2rem] leading-none text-rim m-0 whitespace-nowrap lg:text-[2.25rem]">
-          <span className="lg:hidden">李娃厨房</span>
+          <span className="lg:hidden">李娃私厨</span>
           <span className="hidden lg:inline">菜本</span>
         </h1>
         <div className="flex items-center gap-0.5 shrink-0">
@@ -294,7 +294,7 @@ export default function RecipesPage() {
                         type="button"
                         onClick={() => void handleQuickOrder(r.id, r.title)}
                         aria-pressed={isOrdered}
-                        aria-label={isOrdered ? `从饭局移出 ${r.title}` : `点 ${r.title}`}
+                        aria-label={isOrdered ? `从聚餐移出 ${r.title}` : `点 ${r.title}`}
                         className={`pointer-events-auto shrink-0 inline-flex items-center justify-center gap-1 h-9 min-h-0 w-9 sm:w-auto sm:px-3 rounded-full text-[0.8125rem] font-bold cursor-pointer border-[1.5px] transition-colors ${
                           isOrdered
                             ? 'bg-glaze border-glaze text-white'

@@ -131,7 +131,7 @@ export default function InvitePage() {
       <div className="max-w-4xl mx-auto pb-12">
         {loading ? (
           <div className="py-24 text-center">
-            <p className="font-display text-2xl text-rim m-0">李娃厨房</p>
+            <p className="font-display text-2xl text-rim m-0">李娃私厨</p>
             <p className="text-sm text-ink-muted mt-2">正在打开菜单…</p>
           </div>
         ) : errorMsg ? (
@@ -145,7 +145,7 @@ export default function InvitePage() {
             {/* Invitation */}
             <header className="-mx-4 -mt-[max(0.75rem,env(safe-area-inset-top))] pt-[calc(max(0.75rem,env(safe-area-inset-top))+0.75rem)] sm:mx-0 sm:mt-0 sm:pt-5 sm:rounded-2xl bg-rim text-white px-5 pb-4 mb-4">
               <div className="flex items-center justify-between gap-3">
-                <span className="font-display text-base text-white/75">李娃厨房请你点菜</span>
+                <span className="font-display text-base text-white/75">李娃私厨请你点菜</span>
                 <button
                   type="button"
                   onClick={() => setNicknameModalOpen(true)}
@@ -165,7 +165,7 @@ export default function InvitePage() {
                     {isOpen ? '正在点菜' : '主理人已截单，菜单不能再改'}
                   </>
                 ) : (
-                  '选好直接点，将自动发起一场新饭局'
+                  '选好直接点，将自动发起一场新聚餐'
                 )}
               </p>
 

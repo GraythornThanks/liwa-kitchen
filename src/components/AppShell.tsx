@@ -19,7 +19,7 @@ interface AppShellProps {
 
 const NAV_ITEMS = [
   { to: '/', label: '菜本', icon: BookOpen },
-  { to: '/events', label: '饭局', icon: CalendarHeart },
+  { to: '/events', label: '聚餐', icon: CalendarHeart },
   { to: '/kitchen', label: '清单', icon: ShoppingBasket },
   { to: '/manage', label: '管理', icon: Settings },
 ]
@@ -59,8 +59,8 @@ export default function AppShell({
         <aside className="hidden lg:flex lg:flex-col lg:w-52 lg:shrink-0 lg:sticky lg:top-0 lg:h-dvh px-4 py-6 justify-between border-r border-line">
           <div>
             <NavLink to="/" className="block px-2 pb-8">
-              <span className="font-display text-[1.75rem] leading-none text-rim block">李娃厨房</span>
-              <span className="text-xs text-ink-muted mt-1.5 block">私房菜本，饭局点菜</span>
+              <span className="font-display text-[1.75rem] leading-none text-rim block">李娃私厨</span>
+              <span className="text-xs text-ink-muted mt-1.5 block">私房菜本，聚餐点菜</span>
             </NavLink>
 
             <nav aria-label="主导航" className="flex flex-col gap-1">
