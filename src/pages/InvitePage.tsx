@@ -330,9 +330,6 @@ export default function InvitePage() {
           }}
           className="flex flex-col gap-3"
         >
-          <p className="text-sm text-ink-muted m-0">
-            填你在群里的称呼，主理人就知道每道菜是谁点的。
-          </p>
           <input
             type="text"
             value={nickname}
