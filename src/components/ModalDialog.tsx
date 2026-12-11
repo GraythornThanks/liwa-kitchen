@@ -9,6 +9,8 @@ interface ModalDialogProps {
   maxWidthClass?: string
   /** Focus the first field in the body on open. Disable for browse-first sheets to avoid popping the mobile keyboard. */
   autoFocusBody?: boolean
+  /** Optional controls rendered in the title row, left of the close button. */
+  headerExtra?: ReactNode
 }
 
 export default function ModalDialog({
@@ -18,6 +20,7 @@ export default function ModalDialog({
   children,
   maxWidthClass = 'max-w-lg',
   autoFocusBody = true,
+  headerExtra,
 }: ModalDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const titleId = useId()
@@ -98,6 +101,7 @@ export default function ModalDialog({
           <h1 id={titleId} className="font-display text-[1.375rem] text-ink m-0 leading-tight">
             {title}
           </h1>
+          {headerExtra && <div className="flex items-center gap-1">{headerExtra}</div>}
           <button
             type="button"
             onClick={() => dialogRef.current?.close()}

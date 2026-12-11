@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Check,
@@ -66,6 +66,7 @@ export default function KitchenPage() {
   const adjustShoppingItemAmount = useKitchenStore(s => s.adjustShoppingItemAmount)
   const updateShoppingItem = useKitchenStore(s => s.updateShoppingItem)
   const removeShoppingItem = useKitchenStore(s => s.removeShoppingItem)
+  const clearShoppingCategory = useKitchenStore(s => s.clearShoppingCategory)
   const promoteStapleToBuy = useKitchenStore(s => s.promoteStapleToBuy)
   const demoteToStaple = useKitchenStore(s => s.demoteToStaple)
   const clearCheckedShoppingItems = useKitchenStore(s => s.clearCheckedShoppingItems)
@@ -86,12 +87,22 @@ export default function KitchenPage() {
   const removeQuickFridgePick = useKitchenStore(s => s.removeQuickFridgePick)
   const addPantryStaple = useKitchenStore(s => s.addPantryStaple)
   const removePantryStaple = useKitchenStore(s => s.removePantryStaple)
+  const addAisleCategory = useKitchenStore(s => s.addAisleCategory)
+  const removeAisleCategory = useKitchenStore(s => s.removeAisleCategory)
+  const removeIngredientZone = useKitchenStore(s => s.removeIngredientZone)
 
   const [tab, setTab] = useState<'shopping' | 'fridge'>('shopping')
   const [miscInput, setMiscInput] = useState('')
   const [showStaples, setShowStaples] = useState(false)
+  const [shelfSheetOpen, setShelfSheetOpen] = useState(false)
+  const [showOtherStaples, setShowOtherStaples] = useState(false)
   const [editingStaples, setEditingStaples] = useState(false)
   const [newStaple, setNewStaple] = useState('')
+  const [aisleSheetOpen, setAisleSheetOpen] = useState(false)
+  const [newAisle, setNewAisle] = useState('')
+  const [showZoneBindForm, setShowZoneBindForm] = useState(false)
+  const [zoneIngName, setZoneIngName] = useState('')
+  const [zoneTarget, setZoneTarget] = useState(aisleCategories[0] || '蔬果区')
   const [editingShopItem, setEditingShopItem] = useState<ShoppingItem | null>(null)
   const [editItemAmount, setEditItemAmount] = useState('')
   const [editItemZone, setEditItemZone] = useState('')
@@ -110,9 +121,9 @@ export default function KitchenPage() {
   const activeShoppingCount = shoppingItems.filter(i => !i.isStaple && !i.checked).length
   const checkedShoppingCount = shoppingItems.filter(i => !i.isStaple && i.checked).length
   const stapleItems = useMemo(() => shoppingItems.filter(i => i.isStaple), [shoppingItems])
-  const stapleItemByName = useMemo(
-    () => new Map(stapleItems.map(i => [i.standardName, i])),
-    [stapleItems],
+  const shopItemByName = useMemo(
+    () => new Map(shoppingItems.map(i => [i.standardName, i])),
+    [shoppingItems],
   )
   const activeBuyNameSet = useMemo(
     () => new Set(shoppingItems.filter(i => !i.isStaple).map(i => i.standardName)),
@@ -139,12 +150,123 @@ export default function KitchenPage() {
     () => new Set(fridgeItems.map(f => f.standardName)),
     [fridgeItems],
   )
+  /** 本次聚餐菜谱用到、且被当成「家里有」折进货架的调料（买菜前最该确认够不够的几样） */
+  const eventStapleUses = useMemo(() => {
+    if (!activeEvent) return []
+    const shelfSet = new Set(shelfStapleNames)
+    const dishUse = new Map<string, Set<string>>()
+    for (const dish of activeEvent.orderedDishes) {
+      const recipe = recipes.find(r => r.id === dish.recipeId)
+      if (!recipe) continue
+      const label =
+        dish.portions !== undefined && dish.portions > 1 ? `${recipe.title}×${dish.portions}` : recipe.title
+      for (const ing of recipe.ingredients) {
+        if (!shelfSet.has(ing.standardName)) continue
+        const usedBy = dishUse.get(ing.standardName) || new Set<string>()
+        usedBy.add(label)
+        dishUse.set(ing.standardName, usedBy)
+      }
+    }
+    return shelfStapleNames
+      .filter(name => dishUse.has(name))
+      .map(name => ({ name, dishes: Array.from(dishUse.get(name)!) }))
+  }, [activeEvent, recipes, shelfStapleNames])
+  const eventStapleNames = useMemo(
+    () => new Set(eventStapleUses.map(u => u.name)),
+    [eventStapleUses],
+  )
+  const otherStapleNames = useMemo(
+    () => shelfStapleNames.filter(name => !eventStapleNames.has(name)),
+    [shelfStapleNames, eventStapleNames],
+  )
+  const zoneEntries = useMemo(() => Object.entries(ingredientZoneMap), [ingredientZoneMap])
 
   const handleAddMisc = () => {
     if (!miscInput.trim()) return
     addManualShoppingItem(miscInput)
     setMiscInput('')
   }
+
+  /** 与冰箱常用食材一致：点一下加入待买，再点一下撤回 */
+  const handleToggleStapleBuy = (name: string) => {
+    const item = shopItemByName.get(name)
+    if (!item) {
+      addManualShoppingItem(name)
+      toast(`已加入待买：${name}`, 'success')
+      return
+    }
+    if (item.isStaple) {
+      promoteStapleToBuy(item.id)
+      toast(`已加入待买：${name}`, 'success')
+    } else if (item.isManual) {
+      removeShoppingItem(item.id)
+      toast(`已撤回：${name}`)
+    } else {
+      demoteToStaple(item.id)
+      toast(`已撤回：${name}`)
+    }
+  }
+
+  const handleToggleStaplesExpanded = () => {
+    setShowStaples((v) => {
+      if (v) {
+        setEditingStaples(false)
+        setShowOtherStaples(false)
+      }
+      return !v
+    })
+  }
+
+  const handleToggleEditingStaples = () => {
+    setEditingStaples((v) => {
+      if (!v) setShowStaples(true)
+      else setShowOtherStaples(false)
+      return !v
+    })
+  }
+
+  // 本次菜谱用到货架调料时整块自动展开（同步晚到也只展开这一次，不抢用户手动收起）
+  const staplesAutoExpandedRef = useRef(false)
+  useEffect(() => {
+    if (!staplesAutoExpandedRef.current && eventStapleUses.length > 0) {
+      staplesAutoExpandedRef.current = true
+      setShowStaples(true)
+    }
+  }, [eventStapleUses.length])
+
+  const seasoningShelfProps = {
+    eventUses: eventStapleUses,
+    otherNames: otherStapleNames,
+    expanded: showStaples,
+    onToggleExpanded: handleToggleStaplesExpanded,
+    editing: editingStaples,
+    onToggleEditing: handleToggleEditingStaples,
+    buyNameSet: activeBuyNameSet,
+    onToggleBuy: handleToggleStapleBuy,
+    pantryStaples,
+    onRemoveStaple: (name: string) => void removePantryStaple(name),
+    onAddStaple: (name: string) => void addPantryStaple(name),
+    newStaple,
+    onNewStapleChange: setNewStaple,
+    showOther: showOtherStaples,
+    onToggleOther: () => setShowOtherStaples(v => !v),
+  }
+
+  /** 手机端调料弹层标题栏的铅笔（增删模式开关），与桌面端内联货架的铅笔同款 */
+  const seasoningPencil = (
+    <button
+      type="button"
+      aria-pressed={editingStaples}
+      aria-label={editingStaples ? '完成增删调料' : '增删家里调料'}
+      title={editingStaples ? '完成增删' : '增删调料'}
+      onClick={handleToggleEditingStaples}
+      className={`relative inline-flex items-center justify-center w-9 h-9 min-h-0 rounded-full shrink-0 cursor-pointer hover:bg-surface-subtle transition-colors ${
+        editingStaples ? 'text-rim' : 'text-ink-muted hover:text-rim'
+      }`}
+    >
+      <Pencil className="w-4 h-4" aria-hidden="true" />
+    </button>
+  )
 
   const handleSaveShopEdit = async () => {
     if (!editingShopItem) return
@@ -224,6 +346,11 @@ export default function KitchenPage() {
               onRemoveOption={name => removeQuickMiscOption(name)}
               newOptionPlaceholder="新增常买的东西"
             />
+
+            {/* Desktop: seasoning shelf lives in the toolbar, next to 常买 as the restock entry */}
+            <div className="hidden lg:block">
+              <SeasoningShelf {...seasoningShelfProps} />
+            </div>
 
             <div className="flex flex-wrap items-center gap-2">
               {activeEvent && (
@@ -309,8 +436,29 @@ export default function KitchenPage() {
 
                 {groupedShopping.map((group, gi) => (
                   <section key={group.category} className={gi > 0 ? 'border-t border-line' : ''}>
-                    <div className="flex items-baseline justify-between gap-2 px-4 pt-3.5 pb-1">
-                      <h2 className="m-0 text-sm font-bold text-rim">{group.category}</h2>
+                    <div className="flex items-center gap-1.5 px-4 pt-3 pb-1">
+                      <h2 className="m-0 flex-1 text-sm font-bold text-rim">{group.category}</h2>
+                      <button
+                        type="button"
+                        onClick={() => setAisleSheetOpen(true)}
+                        aria-label={`编辑买菜分区 ${group.category}`}
+                        title="编辑买菜分区"
+                        className="relative inline-flex items-center justify-center w-7 h-7 min-h-0 rounded-full text-ink-muted hover:text-rim hover:bg-surface-subtle cursor-pointer"
+                      >
+                        <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const n = clearShoppingCategory(group.category)
+                          toast(n > 0 ? `已清空「${group.category}」${n} 项` : '该分区没有待买项')
+                        }}
+                        aria-label={`清空分区 ${group.category} 的待买项`}
+                        title="一键清空这个分区的待买项"
+                        className="relative inline-flex items-center justify-center w-7 h-7 min-h-0 rounded-full text-ink-muted hover:!text-chili hover:bg-chili-tint cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
                       <span className="text-xs text-ink-muted tabular-nums">{group.items.length} 样</span>
                     </div>
 
@@ -409,114 +557,22 @@ export default function KitchenPage() {
               </section>
             )}
 
-            {/* Folded seasoning shelf (synced with Settings pantry staples) */}
-            <section>
+            {/* Mobile: tap to pop the shelf up as a bottom sheet — browse without scrolling */}
+            <section className="lg:hidden">
               <button
                 type="button"
-                aria-expanded={showStaples}
-                onClick={() => {
-                  setShowStaples((v) => {
-                    if (v) setEditingStaples(false)
-                    return !v
-                  })
-                }}
-                className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
+                aria-haspopup="dialog"
+                onClick={() => setShelfSheetOpen(true)}
+                className="w-full flex items-center justify-between gap-2 min-h-11 text-left cursor-pointer"
               >
-                <span className="text-base font-bold text-ink">家里的调料</span>
-                <ChevronDown
-                  className={`w-5 h-5 text-ink-muted transition-transform ${showStaples ? 'rotate-180' : ''}`}
-                  aria-hidden="true"
-                />
-              </button>
-              {showStaples && (
-                <div className="mt-2.5">
-                  <div className="shelf">
-                    {(editingStaples ? pantryStaples : shelfStapleNames).map((name) => {
-                      const inBuyList = activeBuyNameSet.has(name)
-                      if (editingStaples) {
-                        return (
-                          <span key={name} className="shelf-item inline-flex items-center gap-0.5 !pr-0.5">
-                            <span>{name}</span>
-                            <button
-                              type="button"
-                              onClick={() => void removePantryStaple(name)}
-                              aria-label={`移除调料 ${name}`}
-                              className="relative inline-flex items-center justify-center w-6 h-6 min-h-0 rounded-full text-amber-shelf hover:text-chili hover:bg-chili-tint cursor-pointer after:absolute after:-inset-2.5 after:content-['']"
-                            >
-                              <X className="w-3.5 h-3.5" aria-hidden="true" />
-                            </button>
-                          </span>
-                        )
-                      }
-                      return (
-                        <button
-                          key={name}
-                          type="button"
-                          onClick={() => {
-                            if (inBuyList) {
-                              toast(`「${name}」已在待买清单中`)
-                              return
-                            }
-                            const existing = stapleItemByName.get(name)
-                            if (existing) {
-                              promoteStapleToBuy(existing.id)
-                            } else {
-                              addManualShoppingItem(name)
-                            }
-                            toast(`已将「${name}」加入待买清单`)
-                          }}
-                          className={`shelf-item inline-flex items-center gap-1 font-medium cursor-pointer transition-colors ${
-                            inBuyList
-                              ? '!bg-glaze-tint !text-glaze'
-                              : 'hover:bg-amber-shelf hover:text-white'
-                          }`}
-                        >
-                          {inBuyList ? (
-                            <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                          ) : (
-                            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                          )}
-                          <span>{inBuyList ? name : `补买${name}`}</span>
-                        </button>
-                      )
-                    })}
-                    <button
-                      type="button"
-                      aria-pressed={editingStaples}
-                      onClick={() => setEditingStaples(v => !v)}
-                      className="shelf-item inline-flex items-center gap-1 font-semibold !bg-transparent border border-dashed border-amber-shelf/50 cursor-pointer hover:border-amber-shelf transition-colors"
-                    >
-                      <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>{editingStaples ? '完成' : '编辑'}</span>
-                    </button>
-                  </div>
-
-                  {editingStaples && (
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault()
-                        if (newStaple.trim()) {
-                          void addPantryStaple(newStaple)
-                          setNewStaple('')
-                        }
-                      }}
-                      className="flex gap-2 mt-3"
-                    >
-                      <input
-                        type="text"
-                        value={newStaple}
-                        onChange={e => setNewStaple(e.target.value)}
-                        placeholder="调料名，如：花椒"
-                        aria-label="新增家里调料"
-                        className="field flex-1 min-w-0 !h-10 !text-sm"
-                      />
-                      <button type="submit" className="btn btn-quiet btn-sm shrink-0">
-                        添加
-                      </button>
-                    </form>
+                <span className="flex items-center gap-1.5">
+                  <span className="text-base font-bold text-ink">家里的调料</span>
+                  {eventStapleUses.length > 0 && (
+                    <span className="text-sm font-bold text-amber-shelf tabular-nums">· {eventStapleUses.length}</span>
                   )}
-                </div>
-              )}
+                </span>
+                <ChevronDown className="w-4 h-4 text-ink-muted" aria-hidden="true" />
+              </button>
             </section>
           </div>
         </div>
@@ -724,6 +780,150 @@ export default function KitchenPage() {
         </div>
       )}
 
+      {/* 买菜分区：分区增删 + 指定食材分区（自设置页迁入） */}
+      <ModalDialog
+        open={aisleSheetOpen}
+        title="买菜分区"
+        onClose={() => {
+          setAisleSheetOpen(false)
+          setShowZoneBindForm(false)
+        }}
+        maxWidthClass="sm:max-w-md"
+        autoFocusBody={false}
+      >
+        <div className="flex flex-wrap gap-1.5">
+          {aisleCategories.map(cat => (
+            <RemovableToken
+              key={cat}
+              label={cat}
+              removeLabel={`删除分区 ${cat}`}
+              onRemove={aisleCategories.length > 1 ? () => void removeAisleCategory(cat) : undefined}
+            />
+          ))}
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (newAisle.trim()) {
+              void addAisleCategory(newAisle)
+              setNewAisle('')
+            }
+          }}
+          className="flex gap-2 mt-3"
+        >
+          <input
+            type="text"
+            value={newAisle}
+            onChange={e => setNewAisle(e.target.value)}
+            placeholder="新分区名，如：冻品区"
+            aria-label="新分区名"
+            className="field flex-1 min-w-0"
+          />
+          <button type="submit" aria-label="添加分区" className="btn btn-quiet !px-3 shrink-0">
+            <Plus className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </form>
+
+        <div className="mt-5 pt-3.5 border-t border-line">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-bold text-ink tabular-nums">
+              指定食材分区{zoneEntries.length > 0 ? `（${zoneEntries.length}）` : ''}
+            </span>
+            <button
+              type="button"
+              aria-expanded={showZoneBindForm}
+              onClick={() => setShowZoneBindForm(v => !v)}
+              className="btn btn-sm btn-quiet"
+            >
+              {showZoneBindForm ? (
+                <>
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  收起
+                </>
+              ) : (
+                <>
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                  指定
+                </>
+              )}
+            </button>
+          </div>
+
+          {showZoneBindForm && (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault()
+                if (!zoneIngName.trim()) return
+                await setIngredientZone(zoneIngName, zoneTarget)
+                setZoneIngName('')
+                toast('已指定食材分区', 'success')
+              }}
+              className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-2 mt-3"
+            >
+              <input
+                type="text"
+                value={zoneIngName}
+                onChange={e => setZoneIngName(e.target.value)}
+                placeholder="食材名"
+                aria-label="食材名"
+                className="field"
+              />
+              <select
+                value={zoneTarget}
+                onChange={e => setZoneTarget(e.target.value)}
+                aria-label="选择目标分区"
+                className="field !w-auto"
+              >
+                {aisleCategories.map(c => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+              <button type="submit" className="btn btn-quiet !px-3">
+                保存
+              </button>
+            </form>
+          )}
+
+          {zoneEntries.length > 0 && (
+            <ul className="list-none m-0 mt-2.5 p-0 border-t border-line">
+              {zoneEntries.map(([ing, zone]) => (
+                <li key={ing} className="flex items-center gap-3 py-1 border-b border-line last:border-b-0">
+                  <span className="flex-1 min-w-0 text-sm font-semibold text-ink truncate">{ing}</span>
+                  <span className="text-xs text-ink-muted shrink-0">{zone}</span>
+                  <button
+                    type="button"
+                    onClick={() => void removeIngredientZone(ing)}
+                    aria-label={`解除 ${ing} 分区绑定`}
+                    className="icon-btn shrink-0 text-ink-muted hover:!text-chili"
+                  >
+                    <X className="w-[18px] h-[18px]" aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </ModalDialog>
+
+      {/* Mobile: seasoning shelf bottom sheet — browse without scrolling */}
+      <ModalDialog
+        open={shelfSheetOpen}
+        title="家里的调料"
+        onClose={() => {
+          setShelfSheetOpen(false)
+          setEditingStaples(false)
+          setShowOtherStaples(false)
+        }}
+        maxWidthClass="sm:max-w-md"
+        autoFocusBody={false}
+        headerExtra={seasoningPencil}
+      >
+        <SeasoningSheetBody {...seasoningShelfProps} />
+      </ModalDialog>
+
       {/* Edit shopping item amount & zone modal */}
       <ModalDialog
         open={Boolean(editingShopItem)}
@@ -791,5 +991,228 @@ export default function KitchenPage() {
         )}
       </ModalDialog>
     </AppShell>
+  )
+}
+
+interface StapleUse {
+  name: string
+  dishes: string[]
+}
+
+interface SeasoningShelfProps {
+  eventUses: StapleUse[]
+  otherNames: string[]
+  expanded: boolean
+  onToggleExpanded: () => void
+  editing: boolean
+  onToggleEditing: () => void
+  buyNameSet: Set<string>
+  onToggleBuy: (name: string) => void
+  pantryStaples: string[]
+  onRemoveStaple: (name: string) => void
+  onAddStaple: (name: string) => void
+  newStaple: string
+  onNewStapleChange: (value: string) => void
+  showOther: boolean
+  onToggleOther: () => void
+}
+
+type SeasoningSheetBodyProps = Omit<SeasoningShelfProps, 'expanded' | 'onToggleExpanded'>
+
+/** One seasoning chip: name only; amber when not bought, green + ✓ once in the buy list; tap again to undo. */
+function StapleChip({ name, added, onToggle }: { name: string; added: boolean; onToggle: (name: string) => void }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={added}
+      aria-label={added ? `撤回 ${name}` : `补买 ${name}`}
+      onClick={() => onToggle(name)}
+      className={`shelf-item inline-flex items-center gap-1 font-medium cursor-pointer transition-colors ${
+        added ? '!bg-glaze-tint !text-glaze' : 'hover:bg-amber-shelf hover:text-white'
+      }`}
+    >
+      {added && <Check className="w-3.5 h-3.5" aria-hidden="true" />}
+      <span>{name}</span>
+    </button>
+  )
+}
+
+/** 两层货架：「这次要用」（本次聚餐菜谱用到的）默认展开，「其他」默认折叠。 */
+function SeasoningLayers({ eventUses, otherNames, buyNameSet, onToggleBuy, showOther, onToggleOther }: SeasoningLayersProps) {
+  return (
+    <div className="flex flex-col gap-4">
+      {eventUses.length > 0 && (
+        <div>
+          <p className="m-0 mb-1.5 text-[0.8125rem] font-bold text-amber-shelf">
+            这次要用 <span className="tabular-nums">· {eventUses.length}</span>
+          </p>
+          <div className="shelf">
+            {eventUses.map(u => (
+              <StapleChip key={u.name} name={u.name} added={buyNameSet.has(u.name)} onToggle={onToggleBuy} />
+            ))}
+          </div>
+        </div>
+      )}
+      {otherNames.length > 0 && (
+        <div>
+          <button
+            type="button"
+            aria-expanded={showOther}
+            onClick={onToggleOther}
+            className="inline-flex items-center gap-1 min-h-8 text-[0.8125rem] font-bold text-ink-muted hover:text-ink cursor-pointer"
+          >
+            <span>其他</span>
+            <span className="tabular-nums">· {otherNames.length}</span>
+            <ChevronDown
+              className={`w-3.5 h-3.5 transition-transform ${showOther ? 'rotate-180' : ''}`}
+              aria-hidden="true"
+            />
+          </button>
+          {showOther && (
+            <div className="shelf mt-1.5">
+              {otherNames.map(name => (
+                <StapleChip key={name} name={name} added={buyNameSet.has(name)} onToggle={onToggleBuy} />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+interface SeasoningLayersProps {
+  eventUses: StapleUse[]
+  otherNames: string[]
+  buyNameSet: Set<string>
+  onToggleBuy: (name: string) => void
+  showOther: boolean
+  onToggleOther: () => void
+}
+
+/** 增删模式：常备调料逐个带 ×，底部输入框新增。 */
+function SeasoningEditForm({ pantryStaples, onRemoveStaple, onAddStaple, newStaple, onNewStapleChange }: Pick<SeasoningShelfProps, 'pantryStaples' | 'onRemoveStaple' | 'onAddStaple' | 'newStaple' | 'onNewStapleChange'>) {
+  return (
+    <div>
+      <div className="shelf">
+        {pantryStaples.map((name) => (
+          <span key={name} className="shelf-item inline-flex items-center gap-0.5 !pr-0.5">
+            <span>{name}</span>
+            <button
+              type="button"
+              onClick={() => onRemoveStaple(name)}
+              aria-label={`移除调料 ${name}`}
+              className="relative inline-flex items-center justify-center w-6 h-6 min-h-0 rounded-full text-amber-shelf hover:text-chili hover:bg-chili-tint cursor-pointer after:absolute after:-inset-2.5 after:content-['']"
+            >
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          </span>
+        ))}
+      </div>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (newStaple.trim()) {
+            onAddStaple(newStaple)
+            onNewStapleChange('')
+          }
+        }}
+        className="flex gap-2 mt-3"
+      >
+        <input
+          type="text"
+          value={newStaple}
+          onChange={e => onNewStapleChange(e.target.value)}
+          placeholder="调料名，如：花椒"
+          aria-label="新增家里调料"
+          className="field flex-1 min-w-0 !h-10 !text-sm"
+        />
+        <button type="submit" className="btn btn-quiet btn-sm shrink-0">
+          添加
+        </button>
+      </form>
+    </div>
+  )
+}
+
+/** 桌面端内联货架（右侧工具栏）：标题行收展 + 铅笔增删。 */
+function SeasoningShelf(props: SeasoningShelfProps) {
+  const {
+    eventUses,
+    expanded,
+    onToggleExpanded,
+    editing,
+    onToggleEditing,
+  } = props
+
+  return (
+    <div>
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={onToggleExpanded}
+          className="flex items-center gap-1.5 min-h-11 text-left cursor-pointer"
+        >
+          <span className="text-base font-bold text-ink">家里的调料</span>
+          {eventUses.length > 0 && (
+            <span className="text-sm font-bold text-amber-shelf tabular-nums">· {eventUses.length}</span>
+          )}
+          <ChevronDown
+            className={`w-4 h-4 text-ink-muted transition-transform ${expanded ? 'rotate-180' : ''}`}
+            aria-hidden="true"
+          />
+        </button>
+        <button
+          type="button"
+          aria-pressed={editing}
+          aria-label={editing ? '完成增删调料' : '增删家里调料'}
+          title={editing ? '完成增删' : '增删调料'}
+          onClick={onToggleEditing}
+          className={`relative inline-flex items-center justify-center w-9 h-9 min-h-0 rounded-full shrink-0 cursor-pointer hover:bg-surface-subtle transition-colors ${
+            editing ? 'text-rim' : 'text-ink-muted hover:text-rim'
+          }`}
+        >
+          <Pencil className="w-4 h-4" aria-hidden="true" />
+        </button>
+      </div>
+
+      {expanded && (editing ? <SeasoningEditForm {...props} /> : <SeasoningLayers {...props} />)}
+    </div>
+  )
+}
+
+/** 手机端弹层内容：一眼浏览两层调料；铅笔在弹窗标题栏。 */
+function SeasoningSheetBody({ editing, ...rest }: SeasoningSheetBodyProps) {
+  return editing ? <SeasoningEditForm {...rest} /> : <SeasoningLayers {...rest} />
+}
+
+function RemovableToken({
+  label,
+  removeLabel,
+  onRemove,
+}: {
+  label: string
+  removeLabel: string
+  onRemove?: () => void
+}) {
+  return (
+    <span
+      className={`inline-flex items-center gap-0.5 h-9 rounded-full bg-surface-subtle border border-line text-sm font-medium text-ink ${
+        onRemove ? 'pl-3.5 pr-1' : 'px-3.5'
+      }`}
+    >
+      <span>{label}</span>
+      {onRemove && (
+        <button
+          type="button"
+          onClick={onRemove}
+          aria-label={removeLabel}
+          className="relative inline-flex items-center justify-center w-7 h-7 min-h-0 rounded-full text-ink-muted hover:text-chili hover:bg-chili-tint cursor-pointer after:absolute after:-inset-2 after:content-['']"
+        >
+          <X className="w-3.5 h-3.5" aria-hidden="true" />
+        </button>
+      )}
+    </span>
   )
 }

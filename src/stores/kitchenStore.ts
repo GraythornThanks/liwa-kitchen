@@ -107,6 +107,8 @@ interface KitchenState {
   updateShoppingItem: (id: string, patch: { standardName?: string; displayAmount?: string; category?: string }) => void
   adjustShoppingItemAmount: (id: string, delta: number) => void
   removeShoppingItem: (id: string) => void
+  /** 清空某个买菜分区的全部待买项（不动折叠的常备项），返回清除数量 */
+  clearShoppingCategory: (category: string) => number
   clearCheckedShoppingItems: () => void
   clearAllShoppingItems: () => void
   restockCheckedToFridge: () => { addedCount: number; skippedMisc: number }
@@ -671,6 +673,15 @@ export const useKitchenStore = create<KitchenState>((set, get) => ({
     const next = get().shoppingItems.filter(i => i.id !== id)
     set({ shoppingItems: next })
     syncInventoryWrite(repository.saveShoppingList(next))
+  },
+
+  clearShoppingCategory: (category) => {
+    const removed = get().shoppingItems.filter(i => !i.isStaple && i.category === category).length
+    if (removed === 0) return 0
+    const next = get().shoppingItems.filter(i => i.isStaple || i.category !== category)
+    set({ shoppingItems: next })
+    syncInventoryWrite(repository.saveShoppingList(next))
+    return removed
   },
 
   clearCheckedShoppingItems: () => {
