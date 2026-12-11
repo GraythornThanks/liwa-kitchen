@@ -25,6 +25,11 @@ function createMockCloudState() {
         ingredients: [
           { rawName: '五花肉 切薄片', standardName: '五花肉', category: '肉禽蛋', amount: null, unit: '', amountText: '适量', role: 'main' },
           { rawName: '螺丝椒 拍松滚刀切', standardName: '螺丝椒', category: '蔬果区', amount: null, unit: '', amountText: '适量', role: 'main' },
+          { rawName: '食盐', standardName: '食盐', category: '粮油调味', amount: null, unit: '', amountText: '适量', role: 'seasoning' },
+          { rawName: '鸡粉', standardName: '鸡粉', category: '粮油调味', amount: null, unit: '', amountText: '适量', role: 'seasoning' },
+          { rawName: '生抽', standardName: '生抽', category: '粮油调味', amount: null, unit: '', amountText: '适量', role: 'seasoning' },
+          { rawName: '蚝油', standardName: '蚝油', category: '粮油调味', amount: null, unit: '', amountText: '适量', role: 'seasoning' },
+          { rawName: '老抽', standardName: '老抽', category: '粮油调味', amount: null, unit: '', amountText: '适量', role: 'seasoning' },
         ],
         steps: [
           { stepNo: 1, heat: '中火', text: '起锅下五花肉煸炒 2 分钟出油脂至边缘微焦。', timerSeconds: 120 },
@@ -276,27 +281,45 @@ test.describe('李娃私厨 React PWA 全链路与多视口验收', () => {
     await expect(page.getByText('五花肉')).toBeVisible()
     await expect(page.getByText('螺丝椒')).toBeVisible()
 
+    // 分组标题右侧：铅笔打开买菜分区编辑，垃圾桶一键清空该分区的待买项
+    await page.getByRole('button', { name: '编辑买菜分区 蔬果区' }).click()
+    const aisleDialog = page.getByRole('dialog', { name: '买菜分区' })
+    await expect(aisleDialog).toBeVisible()
+    await aisleDialog.locator('button[aria-label="关闭弹窗"]').click()
+    await page.getByRole('button', { name: '清空分区 蔬果区 的待买项' }).click()
+    await expect(page.getByText('螺丝椒')).toHaveCount(0)
+    await expect(page.getByText('五花肉')).toBeVisible()
+
     // 清单 Tab：验证下拉按钮展开常买项、编辑添加并同步云端、且无「恢复默认」按钮
     await expect(page.getByRole('button', { name: '+ 牛奶' })).toHaveCount(0)
     await page.getByRole('button', { name: '展开常买选项' }).click()
     await expect(page.getByRole('button', { name: '+ 牛奶' })).toBeVisible()
-    await page.getByRole('button', { name: '编辑' }).click()
+    await page.getByRole('region', { name: '常买的东西' }).getByRole('button', { name: '编辑', exact: true }).click()
     await expect(page.getByRole('button', { name: /恢复默认/ })).toHaveCount(0)
     await page.getByPlaceholder('新增常买的东西').fill('大葱')
     await page.getByRole('region', { name: '常买的东西' }).getByRole('button', { name: '添加', exact: true }).click()
     await expect(page.getByRole('button', { name: '+ 大葱' })).toBeVisible()
     await page.keyboard.press('Escape')
 
-    // 验证「家里的调料」引入常备调料且已移除冗余文案
-    await page.getByRole('button', { name: '家里的调料' }).click()
-    await expect(page.getByText('默认不买')).toHaveCount(0)
-    await expect(page.getByText('哪样用完了，点一下就加回清单。')).toHaveCount(0)
-    await expect(page.getByRole('button', { name: '补买食盐' })).toBeVisible()
-    await page.getByRole('button', { name: '编辑' }).click()
-    await page.getByPlaceholder('调料名，如：花椒').fill('花椒')
+    // 验证「家里的调料」两层货架：本次菜谱用到的调料自动展开在「这次要用」（桌面端货架在右侧工具栏）
+    const shelf = page.locator('aside').filter({ hasText: '家里的调料' })
+    await expect(shelf.getByRole('button', { name: '家里的调料' })).toHaveAttribute('aria-expanded', 'true')
+    await expect(shelf.getByText('这次要用')).toBeVisible()
+    await expect(shelf.getByRole('button', { name: '补买 生抽' })).toBeVisible()
+    // 「其他」默认折叠（香醋不在本次菜谱里，只应出现在「其他」层），点开后标签只写调料名（无「补买」前缀）
+    await expect(shelf.getByRole('button', { name: '补买 香醋' })).toHaveCount(0)
+    await shelf.getByRole('button', { name: /其他/ }).click()
+    await expect(shelf.getByRole('button', { name: '补买 香醋' })).toBeVisible()
+    // 点一下加入待买、再点一下撤回
+    await shelf.getByRole('button', { name: '补买 生抽' }).click()
+    await expect(shelf.getByRole('button', { name: '撤回 生抽' })).toBeVisible()
+    await shelf.getByRole('button', { name: '撤回 生抽' }).click()
+    // 编辑改为标题栏铅笔图标进入增删模式
+    await shelf.getByRole('button', { name: '增删家里调料' }).click()
+    await shelf.getByPlaceholder('调料名，如：花椒').fill('花椒')
     await page.getByRole('button', { name: '添加', exact: true }).last().click()
-    await expect(page.getByLabel('移除调料 花椒')).toBeVisible()
-    await page.getByRole('button', { name: '完成' }).click()
+    await expect(shelf.getByLabel('移除调料 花椒')).toBeVisible()
+    await shelf.getByRole('button', { name: '完成增删调料' }).click()
 
     // 切到冰箱 Tab 验证下拉按钮展开常用项、快捷入库且无「恢复默认」
     await page.getByRole('button', { name: /冰箱/ }).click()
