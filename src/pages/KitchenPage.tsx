@@ -8,12 +8,14 @@ import {
   Minus,
   Package,
   PackageCheck,
+  Pencil,
   Plus,
   RefreshCw,
   Refrigerator,
   ShoppingBasket,
   Snowflake,
   Trash2,
+  X,
 } from 'lucide-react'
 import { deviceAdapter } from '@/adapters/device'
 import AppShell from '@/components/AppShell'
@@ -82,10 +84,14 @@ export default function KitchenPage() {
 
   const addQuickFridgePick = useKitchenStore(s => s.addQuickFridgePick)
   const removeQuickFridgePick = useKitchenStore(s => s.removeQuickFridgePick)
+  const addPantryStaple = useKitchenStore(s => s.addPantryStaple)
+  const removePantryStaple = useKitchenStore(s => s.removePantryStaple)
 
   const [tab, setTab] = useState<'shopping' | 'fridge'>('shopping')
   const [miscInput, setMiscInput] = useState('')
   const [showStaples, setShowStaples] = useState(false)
+  const [editingStaples, setEditingStaples] = useState(false)
+  const [newStaple, setNewStaple] = useState('')
   const [editingShopItem, setEditingShopItem] = useState<ShoppingItem | null>(null)
   const [editItemAmount, setEditItemAmount] = useState('')
   const [editItemZone, setEditItemZone] = useState('')
@@ -104,6 +110,31 @@ export default function KitchenPage() {
   const activeShoppingCount = shoppingItems.filter(i => !i.isStaple && !i.checked).length
   const checkedShoppingCount = shoppingItems.filter(i => !i.isStaple && i.checked).length
   const stapleItems = useMemo(() => shoppingItems.filter(i => i.isStaple), [shoppingItems])
+  const stapleItemByName = useMemo(
+    () => new Map(stapleItems.map(i => [i.standardName, i])),
+    [stapleItems],
+  )
+  const activeBuyNameSet = useMemo(
+    () => new Set(shoppingItems.filter(i => !i.isStaple).map(i => i.standardName)),
+    [shoppingItems],
+  )
+  const shelfStapleNames = useMemo(() => {
+    const seen = new Set<string>()
+    const out: string[] = []
+    for (const name of pantryStaples) {
+      if (!seen.has(name)) {
+        seen.add(name)
+        out.push(name)
+      }
+    }
+    for (const item of stapleItems) {
+      if (!seen.has(item.standardName)) {
+        seen.add(item.standardName)
+        out.push(item.standardName)
+      }
+    }
+    return out
+  }, [pantryStaples, stapleItems])
   const fridgeNameSet = useMemo(
     () => new Set(fridgeItems.map(f => f.standardName)),
     [fridgeItems],
@@ -378,47 +409,115 @@ export default function KitchenPage() {
               </section>
             )}
 
-            {/* Folded staples: the seasoning shelf */}
-            {stapleItems.length > 0 && (
-              <section>
-                <button
-                  type="button"
-                  aria-expanded={showStaples}
-                  onClick={() => setShowStaples(v => !v)}
-                  className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
-                >
-                  <span className="flex items-baseline gap-2">
-                    <span className="text-base font-bold text-ink">家里常备的调料</span>
-                    <span className="text-sm text-ink-muted tabular-nums">{stapleItems.length} 样，默认不买</span>
-                  </span>
-                  <ChevronDown
-                    className={`w-5 h-5 text-ink-muted transition-transform ${showStaples ? 'rotate-180' : ''}`}
-                    aria-hidden="true"
-                  />
-                </button>
-                {showStaples && (
-                  <div className="mt-2">
-                    <p className="m-0 mb-3 text-sm text-ink-muted">哪样用完了，点一下就加回清单。</p>
-                    <div className="shelf">
-                      {stapleItems.map(item => (
+            {/* Folded seasoning shelf (synced with Settings pantry staples) */}
+            <section>
+              <button
+                type="button"
+                aria-expanded={showStaples}
+                onClick={() => {
+                  setShowStaples((v) => {
+                    if (v) setEditingStaples(false)
+                    return !v
+                  })
+                }}
+                className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
+              >
+                <span className="text-base font-bold text-ink">家里的调料</span>
+                <ChevronDown
+                  className={`w-5 h-5 text-ink-muted transition-transform ${showStaples ? 'rotate-180' : ''}`}
+                  aria-hidden="true"
+                />
+              </button>
+              {showStaples && (
+                <div className="mt-2.5">
+                  <div className="shelf">
+                    {(editingStaples ? pantryStaples : shelfStapleNames).map((name) => {
+                      const inBuyList = activeBuyNameSet.has(name)
+                      if (editingStaples) {
+                        return (
+                          <span key={name} className="shelf-item inline-flex items-center gap-0.5 !pr-0.5">
+                            <span>{name}</span>
+                            <button
+                              type="button"
+                              onClick={() => void removePantryStaple(name)}
+                              aria-label={`移除调料 ${name}`}
+                              className="relative inline-flex items-center justify-center w-6 h-6 min-h-0 rounded-full text-amber-shelf hover:text-chili hover:bg-chili-tint cursor-pointer after:absolute after:-inset-2.5 after:content-['']"
+                            >
+                              <X className="w-3.5 h-3.5" aria-hidden="true" />
+                            </button>
+                          </span>
+                        )
+                      }
+                      return (
                         <button
-                          key={item.id}
+                          key={name}
                           type="button"
                           onClick={() => {
-                            promoteStapleToBuy(item.id)
-                            toast(`已将「${item.standardName}」移回待买清单`)
+                            if (inBuyList) {
+                              toast(`「${name}」已在待买清单中`)
+                              return
+                            }
+                            const existing = stapleItemByName.get(name)
+                            if (existing) {
+                              promoteStapleToBuy(existing.id)
+                            } else {
+                              addManualShoppingItem(name)
+                            }
+                            toast(`已将「${name}」加入待买清单`)
                           }}
-                          className="shelf-item inline-flex items-center gap-1 font-medium cursor-pointer hover:bg-amber-shelf hover:text-white transition-colors"
+                          className={`shelf-item inline-flex items-center gap-1 font-medium cursor-pointer transition-colors ${
+                            inBuyList
+                              ? '!bg-glaze-tint !text-glaze'
+                              : 'hover:bg-amber-shelf hover:text-white'
+                          }`}
                         >
-                          <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>补买{item.standardName}</span>
+                          {inBuyList ? (
+                            <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                          ) : (
+                            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                          )}
+                          <span>{inBuyList ? name : `补买${name}`}</span>
                         </button>
-                      ))}
-                    </div>
+                      )
+                    })}
+                    <button
+                      type="button"
+                      aria-pressed={editingStaples}
+                      onClick={() => setEditingStaples(v => !v)}
+                      className="shelf-item inline-flex items-center gap-1 font-semibold !bg-transparent border border-dashed border-amber-shelf/50 cursor-pointer hover:border-amber-shelf transition-colors"
+                    >
+                      <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{editingStaples ? '完成' : '编辑'}</span>
+                    </button>
                   </div>
-                )}
-              </section>
-            )}
+
+                  {editingStaples && (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault()
+                        if (newStaple.trim()) {
+                          void addPantryStaple(newStaple)
+                          setNewStaple('')
+                        }
+                      }}
+                      className="flex gap-2 mt-3"
+                    >
+                      <input
+                        type="text"
+                        value={newStaple}
+                        onChange={e => setNewStaple(e.target.value)}
+                        placeholder="调料名，如：花椒"
+                        aria-label="新增家里调料"
+                        className="field flex-1 min-w-0 !h-10 !text-sm"
+                      />
+                      <button type="submit" className="btn btn-quiet btn-sm shrink-0">
+                        添加
+                      </button>
+                    </form>
+                  )}
+                </div>
+              )}
+            </section>
           </div>
         </div>
       ) : (

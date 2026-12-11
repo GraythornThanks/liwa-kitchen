@@ -287,6 +287,17 @@ test.describe('李娃厨房 React PWA 全链路与多视口验收', () => {
     await expect(page.getByRole('button', { name: '+ 大葱' })).toBeVisible()
     await page.keyboard.press('Escape')
 
+    // 验证「家里的调料」引入常备调料且已移除冗余文案
+    await page.getByRole('button', { name: '家里的调料' }).click()
+    await expect(page.getByText('默认不买')).toHaveCount(0)
+    await expect(page.getByText('哪样用完了，点一下就加回清单。')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: '补买食盐' })).toBeVisible()
+    await page.getByRole('button', { name: '编辑' }).click()
+    await page.getByPlaceholder('调料名，如：花椒').fill('花椒')
+    await page.getByRole('button', { name: '添加', exact: true }).last().click()
+    await expect(page.getByLabel('移除调料 花椒')).toBeVisible()
+    await page.getByRole('button', { name: '完成' }).click()
+
     // 切到冰箱 Tab 验证下拉按钮展开常用项、快捷入库且无「恢复默认」
     await page.getByRole('button', { name: /冰箱/ }).click()
     await expect(page.getByRole('button', { name: '+ 鸡蛋' })).toHaveCount(0)
